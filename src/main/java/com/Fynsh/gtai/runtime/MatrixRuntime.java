@@ -2,8 +2,10 @@ package com.Fynsh.gtai.runtime;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -61,6 +63,13 @@ public final class MatrixRuntime {
     private final MatrixOutputBuffer outputBuffer = new MatrixOutputBuffer();
     private int nextTaskId = 1;
 
+    /** 并行额度缓存；同一结构信息 + 同一配置只按电压组计算一次。 */
+    @Nullable
+    private MatrixStructureInfo allocationInfo;
+    private Map<MatrixStructureInfo.ProcessingCoreEntry, Integer> allocations = Map.of();
+    private int allocationPerCore = -1;
+    private int allocationMaxEquivalents = -1;
+
     public MatrixRuntime(MatrixMonitorBlockEntity monitor) {
         this.monitor = monitor;
     }
@@ -70,14 +79,14 @@ public final class MatrixRuntime {
         return tasks.size();
     }
 
-    public boolean hasWork() {
-        return !tasks.isEmpty() || !outputBuffer.isEmpty();
-    }
-
     /**
-     * 创建一个任务。输入已经由调用方从 ME 取出；返回 {@code false} 表示并发/处理核心额度不足。
+     * 创建一个任务。
+     *
+     * <p>输入由 AE 在调用前从网络扣除（调试命令则手动抽取），本方法只负责选核心、
+     * 分配速度核心并记下产物。返回 {@code false} 表示并发/并行额度不足，或该配方在当前
+     * 能源仓上永远付不起电。</p>
      */
-    public boolean startTask(MatrixPatternPlan plan, List<GenericStack> inputs) {
+    public boolean startTask(MatrixPatternPlan plan) {
         if (!GtaiConfig.runtimeEnabled() || !monitor.isFormed() || plan == null || !plan.executable()) {
             return false;
         }
@@ -98,6 +107,13 @@ public final class MatrixRuntime {
         long euPerTick = plan.euFor(coreVoltage);
         int ocLevel = plan.overclockLevel(coreVoltage);
 
+        // 能源仓输入能力校验：EU/t 超过“输入电压 × 输入电流”的配方永远付不起电。
+        // 旧实现会先建出任务、再每 tick 判定付不起并暂停，结果永久占住任务槽与并行额度，
+        // 而 AE 已经把输入扣走、无法退回。
+        if (!canSupplyPower(euPerTick)) {
+            return false;
+        }
+
         List<GenericStack> outputs = new ArrayList<>();
         for (GenericStack output : plan.outputs()) {
             if (output != null && output.amount() > 0) {
@@ -106,9 +122,36 @@ public final class MatrixRuntime {
         }
 
         tasks.add(new MatrixTask(nextTaskId++, plan.slot(), plan.recipeId(), plan.process(), coreVoltage,
-                ocLevel, assigned, duration, euPerTick, inputs, outputs));
+                ocLevel, assigned, duration, euPerTick, outputs));
         monitor.setChanged();
         return true;
+    }
+
+    /**
+     * 能源仓的输入能力（{@code 输入电压 × 输入电流}）是否足以支撑该任务的 EU/t。
+     *
+     * <p>GT 标准超频保证 EU/t 不超过所选核心的电压等级，因此正常配方不会被这条规则拦下；
+     * 它针对的是 EU/t 高于自身电压等级的自定义/改档配方——那类配方能建出任务，却永远
+     * 付不起电。拿不到输入参数（仓尚未入网等）时不阻塞。</p>
+     */
+    private boolean canSupplyPower(long euPerTick) {
+        if (euPerTick <= 0L) {
+            return true;
+        }
+        if (!(monitor.getLevel() instanceof ServerLevel level)) {
+            return false;
+        }
+        IEnergyContainer container = energyContainer(level);
+        if (container == null) {
+            return false;
+        }
+        long capacity;
+        try {
+            capacity = container.getInputVoltage() * Math.max(1L, container.getInputAmperage());
+        } catch (RuntimeException e) {
+            return true;
+        }
+        return capacity <= 0L || euPerTick <= capacity;
     }
 
     /**
@@ -135,7 +178,8 @@ public final class MatrixRuntime {
         if (inputs == null) {
             return "not enough inputs in ME network";
         }
-        return startTask(plan, inputs) ? "task started" : "no free parallel slot or speed core assignment failed";
+        return startTask(plan) ? "task started"
+                : "no free parallel slot, or the energy hatch cannot supply this recipe";
     }
 
     /** 服务端 tick：推进任务、处理断电/完成、刷新离线缓存。 */
@@ -153,16 +197,21 @@ public final class MatrixRuntime {
             return;
         }
 
+        // 一次 tick 只解析一次能源仓：旧实现每个任务要查 2 次能力，64 个任务就是 128 次，
+        // 而且同一 tick 内不同任务看到的储能值还可能互相矛盾。
+        IEnergyContainer hatch = energyContainer(level);
+        long available = hatch == null ? 0L : Math.max(0L, hatch.getEnergyStored());
+
         for (Iterator<MatrixTask> iterator = tasks.iterator(); iterator.hasNext();) {
             MatrixTask task = iterator.next();
             if (task.paused) {
-                if (!canPay(level, task)) {
+                if (available < task.euPerTick) {
                     continue;
                 }
                 task.paused = false;
             }
 
-            if (!canPay(level, task)) {
+            if (available < task.euPerTick) {
                 if (GtaiConfig.onPowerLoss() == GtaiConfig.PowerLossPolicy.CONSUME_INPUTS) {
                     iterator.remove();
                 } else {
@@ -171,7 +220,10 @@ public final class MatrixRuntime {
                 continue;
             }
 
-            consumeEnergy(level, task);
+            if (task.euPerTick > 0L && hatch != null) {
+                hatch.removeEnergy(task.euPerTick);
+                available = Math.max(0L, available - task.euPerTick);
+            }
             task.elapsed++;
             if (task.finished()) {
                 iterator.remove();
@@ -318,7 +370,7 @@ public final class MatrixRuntime {
     public String describe() {
         StringBuilder builder = new StringBuilder();
         builder.append("tasks=").append(tasks.size())
-                .append(" buffered=").append(outputBuffer.snapshot().size());
+                .append(" buffered=").append(outputBuffer.entryCount());
         MatrixStructureInfo info = monitor.structureInfo();
         if (info != null) {
             builder.append(" providers=").append(info.patternProviderCount());
@@ -366,60 +418,75 @@ public final class MatrixRuntime {
      * 把额度全部吃光。超出部分在信息页列为超限。</p>
      */
     private int usableEquivalents(MatrixStructureInfo info, MatrixStructureInfo.ProcessingCoreEntry target) {
-        int perCore = GtaiConfig.parallelPerProcessingCore();
-        int maxEquivalents = Math.max(1, GtaiConfig.maxParallelPerVoltage() / perCore);
-        MatrixVoltage voltage = target.voltage();
-
-        List<MatrixStructureInfo.ProcessingCoreEntry> sameVoltage = new ArrayList<>();
-        int demand = 0;
-        int targetIndex = -1;
-        for (MatrixStructureInfo.ProcessingCoreEntry entry : info.processingCores()) {
-            if (entry.voltage() != voltage) {
-                continue;
-            }
-            if (entry.equals(target)) {
-                targetIndex = sameVoltage.size();
-            }
-            sameVoltage.add(entry);
-            demand += entry.count();
-        }
-        if (targetIndex < 0) {
-            return 0;
-        }
-        if (demand <= maxEquivalents) {
-            return target.count();
-        }
-
-        // 同一电压下按核心数量比例分配额度，避免前面的处理类型把额度吃光。
-        int[] usable = new int[sameVoltage.size()];
-        int assigned = 0;
-        for (int i = 0; i < sameVoltage.size(); i++) {
-            MatrixStructureInfo.ProcessingCoreEntry entry = sameVoltage.get(i);
-            usable[i] = (int) Math.min(entry.count(),
-                    (long) maxEquivalents * entry.count() / demand);
-            assigned += usable[i];
-        }
-        int remaining = maxEquivalents - assigned;
-        for (int i = 0; i < sameVoltage.size() && remaining > 0; i++) {
-            if (usable[i] < sameVoltage.get(i).count()) {
-                usable[i]++;
-                remaining--;
-                // 一轮不够时从头再来，保证剩余额度分完
-                if (i == sameVoltage.size() - 1 && remaining > 0) {
-                    i = -1;
-                }
-            }
-        }
-        return usable[targetIndex];
+        return allocations(info).getOrDefault(target, 0);
     }
 
-    /** 某处理核心条目超出该电压并行上限的等价数量。 */
-    public int overloadedEquivalents(MatrixStructureInfo.ProcessingCoreEntry entry) {
-        MatrixStructureInfo info = monitor.structureInfo();
-        if (info == null || entry == null) {
-            return 0;
+    /**
+     * 计算并缓存整个结构的并行额度分配。
+     *
+     * <p>旧实现每次查询某个处理核心都要重扫同电压的全部条目，信息页一次刷新就是 O(n²)；
+     * 这里按电压分组一次性算完，之后每项查询都是 O(1)。结构信息或并行配置变化时重算。</p>
+     */
+    private Map<MatrixStructureInfo.ProcessingCoreEntry, Integer> allocations(MatrixStructureInfo info) {
+        int perCore = GtaiConfig.parallelPerProcessingCore();
+        int maxEquivalents = Math.max(1, GtaiConfig.maxParallelPerVoltage() / perCore);
+        if (info == allocationInfo && perCore == allocationPerCore && maxEquivalents == allocationMaxEquivalents) {
+            return allocations;
         }
-        return Math.max(0, entry.count() - usableEquivalents(info, entry));
+
+        allocations = computeAllocations(info, maxEquivalents);
+        allocationInfo = info;
+        allocationPerCore = perCore;
+        allocationMaxEquivalents = maxEquivalents;
+        return allocations;
+    }
+
+    private static Map<MatrixStructureInfo.ProcessingCoreEntry, Integer> computeAllocations(MatrixStructureInfo info,
+            int maxEquivalents) {
+        Map<MatrixStructureInfo.ProcessingCoreEntry, Integer> result = new HashMap<>();
+        for (MatrixVoltage voltage : MatrixVoltage.values()) {
+            List<MatrixStructureInfo.ProcessingCoreEntry> sameVoltage = new ArrayList<>();
+            int demand = 0;
+            for (MatrixStructureInfo.ProcessingCoreEntry entry : info.processingCores()) {
+                if (entry.voltage() == voltage) {
+                    sameVoltage.add(entry);
+                    demand += entry.count();
+                }
+            }
+            if (sameVoltage.isEmpty()) {
+                continue;
+            }
+            if (demand <= maxEquivalents) {
+                for (MatrixStructureInfo.ProcessingCoreEntry entry : sameVoltage) {
+                    result.put(entry, entry.count());
+                }
+                continue;
+            }
+
+            // 同一电压下按核心数量比例分配额度，避免前面的处理类型把额度吃光。
+            int[] usable = new int[sameVoltage.size()];
+            int assigned = 0;
+            for (int i = 0; i < sameVoltage.size(); i++) {
+                MatrixStructureInfo.ProcessingCoreEntry entry = sameVoltage.get(i);
+                usable[i] = (int) Math.min(entry.count(), (long) maxEquivalents * entry.count() / demand);
+                assigned += usable[i];
+            }
+            int remaining = maxEquivalents - assigned;
+            for (int i = 0; i < sameVoltage.size() && remaining > 0; i++) {
+                if (usable[i] < sameVoltage.get(i).count()) {
+                    usable[i]++;
+                    remaining--;
+                    // 一轮不够时从头再来，保证剩余额度分完
+                    if (i == sameVoltage.size() - 1 && remaining > 0) {
+                        i = -1;
+                    }
+                }
+            }
+            for (int i = 0; i < sameVoltage.size(); i++) {
+                result.put(sameVoltage.get(i), usable[i]);
+            }
+        }
+        return result;
     }
 
     /** 选择可运行该配方的最高电压核心；没有可用并行时返回 {@code null}。 */
@@ -460,24 +527,6 @@ public final class MatrixRuntime {
             }
         }
         return used;
-    }
-
-    private boolean canPay(ServerLevel level, MatrixTask task) {
-        if (task.euPerTick <= 0L) {
-            return true;
-        }
-        IEnergyContainer container = energyContainer(level);
-        return container != null && container.getEnergyStored() >= task.euPerTick;
-    }
-
-    private void consumeEnergy(ServerLevel level, MatrixTask task) {
-        if (task.euPerTick <= 0L) {
-            return;
-        }
-        IEnergyContainer container = energyContainer(level);
-        if (container != null) {
-            container.removeEnergy(task.euPerTick);
-        }
     }
 
     @Nullable

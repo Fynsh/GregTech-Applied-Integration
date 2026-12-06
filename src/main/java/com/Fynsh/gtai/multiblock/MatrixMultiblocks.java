@@ -1,10 +1,8 @@
 package com.Fynsh.gtai.multiblock;
 
-import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -86,7 +84,7 @@ public final class MatrixMultiblocks {
     /**
      * 给定六个边界，返回第一个匹配的结构结果，包含框架外观和能源仓位置。
      */
-    public static Optional<MatrixStructureMatch> findMatch(Level level, BlockPos min, BlockPos max) {
+    private static Optional<MatrixStructureMatch> findMatch(Level level, BlockPos min, BlockPos max) {
         register();
         MatrixStructureBounds bounds = new MatrixStructureBounds(min, max);
 
@@ -126,36 +124,10 @@ public final class MatrixMultiblocks {
         return BY_FAMILY.get(kind.family());
     }
 
-    /** 给定六个边界，返回匹配的定义；不匹配返回空。 */
-    public static Optional<MatrixMultiblockDefinition> findFormed(Level level, BlockPos min, BlockPos max) {
-        return findMatch(level, min, max).map(MatrixStructureMatch::definition);
-    }
-
-    /** 给定六个边界，返回是否成型。这是本阶段要求的 boolean 判定入口。 */
-    public static boolean checkFormed(Level level, BlockPos min, BlockPos max) {
-        return findMatch(level, min, max).isPresent();
-    }
-
     /** 从一个结构方块出发，自动找边界并返回完整结果。 */
     public static Optional<MatrixStructureMatch> findMatchAt(Level level, BlockPos anchor) {
         register();
         return MatrixStructureScanner.findBounds(level, anchor)
                 .flatMap(bounds -> findMatch(level, bounds.min(), bounds.max()));
-    }
-
-    /** 从一个结构方块出发，返回匹配的定义。 */
-    public static Optional<MatrixMultiblockDefinition> findFormedAt(Level level, BlockPos anchor) {
-        return findMatchAt(level, anchor).map(MatrixStructureMatch::definition);
-    }
-
-    /** 从一个结构方块出发，返回是否成型。 */
-    public static boolean checkAt(Level level, BlockPos anchor) {
-        return findMatchAt(level, anchor).isPresent();
-    }
-
-    /** 全部定义（只读）。 */
-    public static List<MatrixMultiblockDefinition> all() {
-        register();
-        return Collections.unmodifiableList(List.copyOf(BY_ID.values()));
     }
 }

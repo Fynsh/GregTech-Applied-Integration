@@ -17,8 +17,9 @@ import com.Fynsh.gtai.block.MatrixVoltage;
 /**
  * 一次矩阵配方执行的运行时快照。
  *
- * <p>输入在任务创建时已经从 ME 网络取出（或由调试命令取出），因此任务本身不再
- * 依赖网络；结构破坏时直接丢弃这些输入，断电时按策略保留或丢弃。</p>
+ * <p>输入在任务创建前已经由 AE 从网络扣除（调试命令则手动抽取），任务本身不再持有输入：
+ * 结构破坏时它们按“结构破坏吞材料”处理，断电时按策略保留或丢弃。因此这里只持久化
+ * 任务进度与产物，避免把已经消耗掉的输入反复写进存档。</p>
  */
 final class MatrixTask {
 
@@ -33,7 +34,6 @@ final class MatrixTask {
     private static final String TAG_ELAPSED = "elapsed";
     private static final String TAG_EU = "eu";
     private static final String TAG_PAUSED = "paused";
-    private static final String TAG_INPUTS = "inputs";
     private static final String TAG_OUTPUTS = "outputs";
 
     final int id;
@@ -46,15 +46,13 @@ final class MatrixTask {
     final int speedCores;
     final int duration;
     final long euPerTick;
-    final List<GenericStack> inputs;
     final List<GenericStack> outputs;
 
     int elapsed;
     boolean paused;
 
     MatrixTask(int id, int slot, String recipeId, MatrixProcess process, @Nullable MatrixVoltage coreVoltage,
-            int ocLevel, int speedCores, int duration, long euPerTick, List<GenericStack> inputs,
-            List<GenericStack> outputs) {
+            int ocLevel, int speedCores, int duration, long euPerTick, List<GenericStack> outputs) {
         this.id = id;
         this.slot = slot;
         this.recipeId = recipeId == null ? "" : recipeId;
@@ -64,7 +62,6 @@ final class MatrixTask {
         this.speedCores = Math.max(0, speedCores);
         this.duration = Math.max(1, duration);
         this.euPerTick = Math.max(0L, euPerTick);
-        this.inputs = copyStacks(inputs);
         this.outputs = copyStacks(outputs);
     }
 
@@ -106,7 +103,6 @@ final class MatrixTask {
         tag.putInt(TAG_ELAPSED, elapsed);
         tag.putLong(TAG_EU, euPerTick);
         tag.putBoolean(TAG_PAUSED, paused);
-        tag.put(TAG_INPUTS, writeStacks(inputs));
         tag.put(TAG_OUTPUTS, writeStacks(outputs));
         return tag;
     }
@@ -120,7 +116,6 @@ final class MatrixTask {
         MatrixVoltage coreVoltage = tag.contains(TAG_CORE_VOLTAGE, Tag.TAG_STRING)
                 ? MatrixVoltage.byIdOrNull(tag.getString(TAG_CORE_VOLTAGE))
                 : null;
-        List<GenericStack> inputs = readStacks(tag.getList(TAG_INPUTS, Tag.TAG_COMPOUND));
         List<GenericStack> outputs = readStacks(tag.getList(TAG_OUTPUTS, Tag.TAG_COMPOUND));
         MatrixTask task = new MatrixTask(
                 tag.getInt(TAG_ID),
@@ -132,7 +127,6 @@ final class MatrixTask {
                 tag.getInt(TAG_SPEED_CORES),
                 tag.getInt(TAG_DURATION),
                 tag.getLong(TAG_EU),
-                inputs,
                 outputs);
         task.elapsed = Math.max(0, tag.getInt(TAG_ELAPSED));
         // 读档后一律先暂停，等结构校验与能量检查通过后再恢复。

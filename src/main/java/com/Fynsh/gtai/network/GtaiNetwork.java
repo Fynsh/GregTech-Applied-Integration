@@ -11,7 +11,20 @@ import com.Fynsh.gtai.GTAIMod;
 /** 本模组的网络通道：编码请求、JEI 样板槽写入与信息页快照同步。 */
 public final class GtaiNetwork {
 
-    private static final String PROTOCOL_VERSION = "6";
+    /**
+     * 协议版本。
+     *
+     * <p>v7：{@code MatrixPatternStatus} 新增 {@code OVERLOADED}。信息页快照按 enum ordinal 传输，
+     * 新增常量会让 ordinal 位移，因此必须与旧构建断开（Forge 会直接拒绝版本不一致的连接）。</p>
+     *
+     * <p>v8：外壳去等级、监控器加等级，方块注册名整体调整。网络包结构没有变化，但方块 ID
+     * 必须两端一致，因此同样升版本，避免同版本号的新旧构建互相连接。</p>
+     *
+     * <p>v9：监控器去掉族属性，方块注册名再次调整；同样是为了阻止新旧构建互联。</p>
+     *
+     * <p>v10：样板供应器/速度核心去族、新增通用框架与两个物品，方块总数变为 129。</p>
+     */
+    private static final String PROTOCOL_VERSION = "10";
 
     private static final SimpleChannel CHANNEL = NetworkRegistry.ChannelBuilder
             .named(GTAIMod.id("main"))

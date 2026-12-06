@@ -50,8 +50,32 @@ public record MatrixStructureBounds(BlockPos min, BlockPos max) {
                 && pos.getZ() >= min.getZ() - m && pos.getZ() <= max.getZ() + m;
     }
 
+    /**
+     * 该格位于外层表面的哪一部分。外壳规则按这个分类执行，比裸整数更不容易看错。
+     */
+    public enum ShellPart {
+        /** 内部：0 个外表面。 */
+        INTERIOR,
+        /** 普通表面：1 个外表面。 */
+        FACE,
+        /** 棱的非顶点段：2 个外表面。 */
+        EDGE,
+        /** 顶点：3 个外表面。 */
+        VERTEX
+    }
+
+    /** 该格位于外层表面的哪一部分。 */
+    public ShellPart shellPart(BlockPos pos) {
+        return switch (boundaryCount(pos)) {
+            case 3 -> ShellPart.VERTEX;
+            case 2 -> ShellPart.EDGE;
+            case 1 -> ShellPart.FACE;
+            default -> ShellPart.INTERIOR;
+        };
+    }
+
     /** 该格位于几个外表面上：0=内部，1=普通表面，2=棱的非顶点段，3=顶点。 */
-    public int boundaryCount(BlockPos pos) {
+    private int boundaryCount(BlockPos pos) {
         int count = 0;
         if (pos.getX() == min.getX() || pos.getX() == max.getX()) {
             count++;

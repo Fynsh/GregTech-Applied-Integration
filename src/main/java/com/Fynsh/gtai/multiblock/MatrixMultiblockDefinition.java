@@ -3,9 +3,7 @@ package com.Fynsh.gtai.multiblock;
 import java.util.Objects;
 import java.util.Set;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.Level;
 
 import com.Fynsh.gtai.block.MatrixFamily;
 import com.Fynsh.gtai.block.MatrixProcess;
@@ -60,15 +58,4 @@ public class MatrixMultiblockDefinition {
         return GtaiConfig.maxSize();
     }
 
-    /** 给定六个边界，判断该结构是否成型。 */
-    public boolean isFormed(Level level, BlockPos min, BlockPos max) {
-        return MatrixStructureValidator.validate(this, level, new MatrixStructureBounds(min, max));
-    }
-
-    /** 从一个结构方块出发，先找边界再判断是否成型。 */
-    public boolean isFormedAt(Level level, BlockPos anchor) {
-        return MatrixStructureScanner.findBounds(level, anchor)
-                .map(bounds -> isFormed(level, bounds.min(), bounds.max()))
-                .orElse(false);
-    }
 }

@@ -201,7 +201,9 @@ public class MatrixScreen extends AbstractContainerScreen<MatrixMenu> {
         guiGraphics.drawString(font, Component.translatable("gui.gtai.matrix.patterns"),
                 SIDEBAR_WIDTH + 10, TITLE_Y, 0xFFFFFF, false);
 
-        String count = menu.getUsedPatternCount() + " / " + menu.getCapacity();
+        // 容量缩小（拆掉样板供应器核心）时按容量封顶，避免出现 “20 / 9” 这种读数；
+        // 信息页的使用率本来就已封顶，两页保持一致。
+        String count = Math.min(menu.getUsedPatternCount(), menu.getCapacity()) + " / " + menu.getCapacity();
         guiGraphics.drawString(font, count, imageWidth - 12 - font.width(count), TITLE_Y, 0x404040, false);
 
         guiGraphics.drawString(font, Component.translatable("gui.gtai.matrix.inventory"),
@@ -226,7 +228,11 @@ public class MatrixScreen extends AbstractContainerScreen<MatrixMenu> {
      */
     private void renderBlockedPatternOverlays(GuiGraphics guiGraphics) {
         for (MatrixPatternSlot slot : menu.getPatternSlots()) {
-            if (!slot.isActive() || menu.blockedPatternStatus(slot.getPatternIndex()) == null) {
+            // 空槽位不需要滤镜：状态表可能在掉落/清空的同一 tick 内短暂残留
+            if (!slot.isActive() || slot.getItem().isEmpty()) {
+                continue;
+            }
+            if (menu.blockedPatternStatus(slot.getPatternIndex()) == null) {
                 continue;
             }
             guiGraphics.fill(leftPos + slot.x, topPos + slot.y,

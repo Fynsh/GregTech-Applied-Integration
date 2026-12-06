@@ -24,8 +24,8 @@ import com.Fynsh.gtai.block.MatrixBlock;
 import com.Fynsh.gtai.block.MatrixBlockKind;
 import com.Fynsh.gtai.block.MatrixBlockRole;
 import com.Fynsh.gtai.block.MatrixFamily;
+import com.Fynsh.gtai.block.MatrixLevel;
 import com.Fynsh.gtai.block.MatrixProcess;
-import com.Fynsh.gtai.block.MatrixShellLevel;
 import com.Fynsh.gtai.block.MatrixVoltage;
 import com.Fynsh.gtai.config.GtaiConfig;
 import com.Fynsh.gtai.util.EnumLookup;
@@ -41,10 +41,10 @@ import com.Fynsh.gtai.util.IdEnum;
  * <p><b>NBT 结构</b>（根键 {@value #TAG_ROOT}）：</p>
  * <pre>
  * gtai_multiblock: {
- *   version: 1,
+ *   version: 3,
  *   shell_type: "assembly",                 // MatrixFamily id
- *   shell_level: "basic",                   // 结构自身外壳等级
- *   matrix_level: "basic",                  // 写入监控器的有效矩阵等级
+ *   monitor_level: "basic",                 // 监控器核心携带的矩阵等级
+ *   matrix_level: "basic",                  // 实际生效等级：min(能源仓等级, 监控器等级)
  *   energy_voltage: "lv",                   // 能源仓电压等级；无法识别时省略
  *   monitor_extended: 0b,                   // 矩阵监控器是否扩展
  *   pattern_provider_count: 3,              // 样板供应器等价数量
@@ -67,10 +67,10 @@ import com.Fynsh.gtai.util.IdEnum;
  */
 public record MatrixStructureInfo(
         MatrixFamily shellType,
-        /** 结构外壳自身等级。 */
-        MatrixShellLevel shellLevel,
-        /** 写入监控器的有效矩阵等级：min(能源仓反映射等级, 结构等级)。 */
-        MatrixShellLevel matrixLevel,
+        /** 监控器核心携带的矩阵等级；外壳不再带等级。 */
+        MatrixLevel monitorLevel,
+        /** 实际生效的矩阵等级：min(能源仓反映射等级, 监控器等级)。 */
+        MatrixLevel matrixLevel,
         @Nullable String energyVoltage,
         boolean monitorExtended,
         int patternProviderCount,
@@ -89,10 +89,12 @@ public record MatrixStructureInfo(
     /** 监控器 BlockEntity NBT 中的根键。 */
     public static final String TAG_ROOT = "gtai_multiblock";
 
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
     private static final String TAG_VERSION = "version";
     private static final String TAG_SHELL_TYPE = "shell_type";
-    private static final String TAG_SHELL_LEVEL = "shell_level";
+    private static final String TAG_MONITOR_LEVEL = "monitor_level";
+    /** v2 及更早版本把等级写在外壳上；读取时作为 monitor_level 的兼容回退。 */
+    private static final String TAG_LEGACY_SHELL_LEVEL = "shell_level";
     private static final String TAG_MATRIX_LEVEL = "matrix_level";
     private static final String TAG_ENERGY_VOLTAGE = "energy_voltage";
     private static final String TAG_MONITOR_EXTENDED = "monitor_extended";
@@ -124,7 +126,7 @@ public record MatrixStructureInfo(
 
     public MatrixStructureInfo {
         Objects.requireNonNull(shellType, "shellType");
-        Objects.requireNonNull(shellLevel, "shellLevel");
+        Objects.requireNonNull(monitorLevel, "monitorLevel");
         Objects.requireNonNull(matrixLevel, "matrixLevel");
         if (energyVoltage != null && energyVoltage.isBlank()) {
             energyVoltage = null;
@@ -196,24 +198,27 @@ public record MatrixStructureInfo(
      * 扫描一个已成型结构，收集本阶段要求写入的全部信息。
      *
      * <p>该方法在成型判定成功之后调用；它不修改方块、不修改结构状态。
-     * 外壳类型/等级与能源仓位置来自 {@link MatrixStructureMatch}，内容方块与过滤器
-     * 则通过验证阶段建立的 {@link MatrixStructureLayout} 按角色取坐标后回读，
+     * 外壳族与能源仓位置来自 {@link MatrixStructureMatch}，监控器等级从监控器方块读取，
+     * 内容方块与过滤器则通过验证阶段建立的 {@link MatrixStructureLayout} 按角色取坐标后回读，
      * 不再重复遍历整个结构。有效矩阵等级之外的核心不会写入结果。</p>
      *
-     * @return 信息快照；若框架状态异常导致无法确定外壳等级，返回 {@code null}
+     * @return 信息快照；监控器等级缺失（监控器不是矩阵监控器核心）时返回 {@code null}
      */
     @Nullable
     public static MatrixStructureInfo collect(BlockGetter level, MatrixStructureMatch match) {
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(match, "match");
 
-        MatrixShellLevel shellLevel = shellLevelOf(match.frameState());
-        if (shellLevel == null) {
-            return null;
-        }
-
         MatrixStructureLayout layout = match.layout();
         MatrixFamily shellType = match.definition().family();
+
+        // 外壳不再带等级：矩阵等级完全由内部唯一的监控器核心决定。
+        MatrixBlockKind monitorKind = kindAt(level, match.monitorPos(), MatrixBlockRole.MONITOR);
+        MatrixLevel monitorLevel = monitorKind == null ? null : monitorKind.level();
+        if (monitorLevel == null) {
+            return null;
+        }
+        boolean monitorExtended = monitorKind.extended();
 
         String energyVoltage = null;
         if (!match.energyHatches().isEmpty()) {
@@ -221,9 +226,9 @@ public record MatrixStructureInfo(
             energyVoltage = MatrixEnergyHatch.voltageId(hatchState);
         }
 
-        int structureTier = MatrixVoltageTier.of(shellLevel);
+        int structureTier = MatrixVoltageTier.of(monitorLevel);
         int hatchTier = MatrixVoltageTier.byId(energyVoltage);
-        MatrixShellLevel matrixLevel = MatrixVoltageTier.shellLevel(Math.min(structureTier, hatchTier));
+        MatrixLevel matrixLevel = MatrixVoltageTier.matrixLevel(Math.min(structureTier, hatchTier));
         if (matrixLevel == null) {
             // 成型验证器已经拒绝低于 HV 的能源仓；这里再做一次防御
             return null;
@@ -240,9 +245,6 @@ public record MatrixStructureInfo(
         boolean cleanroom = layout.has(MatrixBlockRole.CLEANROOM);
         int cleanroomFilters = layout.positions(MatrixBlockRole.FILTER).size();
         int sterileFilters = layout.positions(MatrixBlockRole.STERILE_FILTER).size();
-
-        MatrixBlockKind monitorKind = kindAt(level, match.monitorPos(), MatrixBlockRole.MONITOR);
-        boolean monitorExtended = monitorKind != null && monitorKind.extended();
 
         for (BlockPos pos : layout.positions(MatrixBlockRole.PATTERN_CORE)) {
             MatrixBlockKind kind = kindAt(level, pos, MatrixBlockRole.PATTERN_CORE);
@@ -300,7 +302,7 @@ public record MatrixStructureInfo(
         // 写入阶段判定：恰好只有一种过滤器时可用；混用或没有过滤器时不可用
         boolean cleanroomUsable = cleanroom && ((cleanroomFilterCount > 0) != (sterileFilterCount > 0));
 
-        return new MatrixStructureInfo(shellType, shellLevel, matrixLevel, energyVoltage, monitorExtended,
+        return new MatrixStructureInfo(shellType, monitorLevel, matrixLevel, energyVoltage, monitorExtended,
                 patternProviders, speedCores, processingCores, new ArrayList<>(transformers), cleanroom,
                 cleanroomUsable, cleanroomFilterCount, sterileFilterCount);
     }
@@ -310,7 +312,7 @@ public record MatrixStructureInfo(
         CompoundTag tag = new CompoundTag();
         tag.putInt(TAG_VERSION, VERSION);
         tag.putString(TAG_SHELL_TYPE, shellType.id());
-        tag.putString(TAG_SHELL_LEVEL, shellLevel.id());
+        tag.putString(TAG_MONITOR_LEVEL, monitorLevel.id());
         tag.putString(TAG_MATRIX_LEVEL, matrixLevel.id());
         if (energyVoltage != null) {
             tag.putString(TAG_ENERGY_VOLTAGE, energyVoltage);
@@ -355,20 +357,24 @@ public record MatrixStructureInfo(
     /**
      * 从 {@value #TAG_ROOT} 子标签读取信息。
      *
-     * <p>缺少外壳类型/等级等必需字段时返回 {@code null}，调用方应视为没有成型信息；
+     * <p>缺少外壳族/监控器等级等必需字段时返回 {@code null}，调用方应视为没有成型信息；
      * 单条速度/处理核心/变压器数据损坏时只跳过该条，不影响其余信息。</p>
      */
     @Nullable
     public static MatrixStructureInfo load(CompoundTag tag) {
         MatrixFamily shellType = MatrixFamily.byIdOrNull(tag.getString(TAG_SHELL_TYPE));
-        MatrixShellLevel shellLevel = MatrixShellLevel.byIdOrNull(tag.getString(TAG_SHELL_LEVEL));
-        if (shellType == null || shellLevel == null) {
+        MatrixLevel monitorLevel = MatrixLevel.byIdOrNull(tag.getString(TAG_MONITOR_LEVEL));
+        if (monitorLevel == null) {
+            // v2 兼容：旧存档把等级写在外壳上（shell_level），语义等价于监控器等级
+            monitorLevel = MatrixLevel.byIdOrNull(tag.getString(TAG_LEGACY_SHELL_LEVEL));
+        }
+        if (shellType == null || monitorLevel == null) {
             return null;
         }
-        MatrixShellLevel matrixLevel = MatrixShellLevel.byIdOrNull(tag.getString(TAG_MATRIX_LEVEL));
+        MatrixLevel matrixLevel = MatrixLevel.byIdOrNull(tag.getString(TAG_MATRIX_LEVEL));
         if (matrixLevel == null) {
-            // 兼容旧存档：没有 matrix_level 时退回结构等级
-            matrixLevel = shellLevel;
+            // 兼容旧存档：没有 matrix_level 时退回监控器等级
+            matrixLevel = monitorLevel;
         }
 
         String energyVoltage = tag.contains(TAG_ENERGY_VOLTAGE, Tag.TAG_STRING)
@@ -435,7 +441,7 @@ public record MatrixStructureInfo(
             cleanroomUsable = cleanroom && ((cleanroomFilterCount > 0) != (sterileFilterCount > 0));
         }
 
-        return new MatrixStructureInfo(shellType, shellLevel, matrixLevel, energyVoltage, monitorExtended,
+        return new MatrixStructureInfo(shellType, monitorLevel, matrixLevel, energyVoltage, monitorExtended,
                 patternProviderCount, speedCores, processingCores, transformers, cleanroom,
                 cleanroomUsable, cleanroomFilterCount, sterileFilterCount);
     }
@@ -454,12 +460,6 @@ public record MatrixStructureInfo(
     private static MatrixBlockKind kindAt(BlockGetter level, BlockPos pos, MatrixBlockRole expectedRole) {
         MatrixBlockKind kind = kindOf(level.getBlockState(pos));
         return kind != null && kind.role() == expectedRole ? kind : null;
-    }
-
-    @Nullable
-    private static MatrixShellLevel shellLevelOf(BlockState frameState) {
-        MatrixBlockKind kind = kindOf(frameState);
-        return kind == null ? null : kind.level();
     }
 
     /** 同处理类型 + 同电压的处理核心合并键。 */

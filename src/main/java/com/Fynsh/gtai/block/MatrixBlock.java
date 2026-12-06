@@ -17,7 +17,7 @@ import com.Fynsh.gtai.blockentity.MatrixMonitorBlockEntity;
 /**
  * 矩阵方块。
  *
- * <p>继承 AE2 的 {@link AEBaseBlock}，因此 199 个方块都走 AE2 的方块基类，而不是
+ * <p>继承 AE2 的 {@link AEBaseBlock}，因此 129 个方块都走 AE2 的方块基类，而不是
  * 格雷科技的多方块定义。它本身不携带多方块交互逻辑；保留独立类型是为了让成型判定
  * 通过 {@code instanceof MatrixBlock} 识别"是不是矩阵结构的一部分"，并从
  * {@link #spec()} 取回注册信息与结构语义。</p>

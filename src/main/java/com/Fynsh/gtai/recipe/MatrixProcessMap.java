@@ -36,6 +36,7 @@ public final class MatrixProcessMap {
 
         put(MatrixProcess.CUTTING, GTRecipeTypes.CUTTER_RECIPES);
         put(MatrixProcess.CUTTING, GTRecipeTypes.LATHE_RECIPES);
+        put(MatrixProcess.CUTTING, GTRecipeTypes.WIREMILL_RECIPES);
         put(MatrixProcess.PULVERIZING, GTRecipeTypes.MACERATOR_RECIPES);
 
         put(MatrixProcess.FORMING, List.of(
@@ -44,7 +45,6 @@ public final class MatrixProcessMap {
                 GTRecipeTypes.FORMING_PRESS_RECIPES,
                 GTRecipeTypes.PACKER_RECIPES,
                 GTRecipeTypes.COMPRESSOR_RECIPES,
-                GTRecipeTypes.WIREMILL_RECIPES,
                 GTRecipeTypes.BENDER_RECIPES));
 
         put(MatrixProcess.EXTRACTING, GTRecipeTypes.EXTRACTOR_RECIPES);

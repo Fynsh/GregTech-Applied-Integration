@@ -3,6 +3,7 @@ package com.Fynsh.gtai.multiblock;
 import java.util.Optional;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -71,6 +72,11 @@ public final class MatrixStructureScanner {
      * 能源仓是 GT 方块，单独识别。</p>
      */
     public static boolean isStructureBlock(Level level, BlockPos pos) {
+        // 扫描不能把未加载的区块拉起来：getBlockState 会同步加载区块，
+        // 在关闭世界/区块卸载阶段这会形成“卸载→重新加载”的循环。
+        if (level instanceof ServerLevel serverLevel && !serverLevel.isLoaded(pos)) {
+            return false;
+        }
         BlockState state = level.getBlockState(pos);
         return state.getBlock() instanceof MatrixBlock || MatrixEnergyHatch.isEnergyHatch(state);
     }

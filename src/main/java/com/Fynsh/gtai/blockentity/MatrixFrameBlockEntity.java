@@ -60,6 +60,15 @@ public class MatrixFrameBlockEntity extends AEBaseBlockEntity implements IInWorl
 
     private static final String TAG_MONITOR = "gtai_monitor";
 
+    /**
+     * 未成型负缓存的时长（tick）。
+     *
+     * <p>AE 会在线缆/总线的每次邻居更新里重新查询 {@link #getGridNode(Direction)}；结构尚未
+     * 成型时每次查询都要做一次整结构扫描（最坏上千次方块读取）。这里把“暂时没有成型结构”
+     * 缓存一个很短的窗口，相邻方块变化 / 框架绑定会立即清掉它。</p>
+     */
+    private static final int UNFORMED_RECHECK_TICKS = 20;
+
     private static final IGridNodeListener<MatrixFrameBlockEntity> NODE_LISTENER = new IGridNodeListener<>() {
         @Override
         public void onSaveChanges(MatrixFrameBlockEntity owner, IGridNode node) {
@@ -86,6 +95,9 @@ public class MatrixFrameBlockEntity extends AEBaseBlockEntity implements IInWorl
     @Nullable
     private MatrixMonitorBlockEntity attachedMonitor;
 
+    /** 未成型负缓存到期的时间点（gameTime）；到期前 {@link #getGridNode(Direction)} 直接返回 null。 */
+    private long unformedCheckUntil;
+
     private final TickTaskQueue scheduledTasks = new TickTaskQueue();
 
     /** 同一 tick 内只安排一次邻居更新，避免成型/绑定阶段重复广播。 */
@@ -98,12 +110,22 @@ public class MatrixFrameBlockEntity extends AEBaseBlockEntity implements IInWorl
         super(MatrixBlockEntities.MATRIX_FRAME.get(), pos, state);
     }
 
+    /** 与监控器相同：本方块继承 {@code AEBaseBlock}，需要自己补上 AE 的首次 tick 回调。 */
+    @Override
+    public void setLevel(net.minecraft.world.level.Level level) {
+        super.setLevel(level);
+        if (level instanceof ServerLevel) {
+            scheduleInit();
+        }
+    }
+
     @Override
     public void onReady() {
         super.onReady();
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
+        unformedCheckUntil = 0L;
 
         // 区块加载后，若结构已经成型则接管已有端口，并让邻居重新查询本框架。
         MatrixMonitorBlockEntity monitor = findMonitor();
@@ -132,6 +154,8 @@ public class MatrixFrameBlockEntity extends AEBaseBlockEntity implements IInWorl
      * @return 监控器位置是否发生变化（调用方据此决定是否触发相邻线缆重新扫描）
      */
     public boolean bindToMonitor(BlockPos monitorPos) {
+        // 监控器主动绑定说明结构已成型；无条件清掉未成型负缓存。
+        unformedCheckUntil = 0L;
         boolean changed = !monitorPos.equals(this.monitorPos);
         if (changed) {
             destroyPorts();
@@ -209,9 +233,16 @@ public class MatrixFrameBlockEntity extends AEBaseBlockEntity implements IInWorl
             return null;
         }
 
+        if (level.getGameTime() < unformedCheckUntil) {
+            return null;
+        }
+
         MatrixMonitorBlockEntity monitor = findMonitor();
         if (monitor == null || !monitor.isFormed()) {
             destroyPorts();
+            // 未成型时 AE 会反复查询（每根邻接线缆的邻居更新都会来一次），
+            // 而每次查询都是一次整结构扫描；短暂负缓存，避免把它变成 tick 级开销。
+            unformedCheckUntil = level.getGameTime() + UNFORMED_RECHECK_TICKS;
             return null;
         }
 
@@ -235,8 +266,10 @@ public class MatrixFrameBlockEntity extends AEBaseBlockEntity implements IInWorl
 
     @Override
     public AECableType getCableConnectionType(Direction side) {
-        // 与普通 AE 机器一致；实际可用频道上限由线缆类型与结构端口容量共同决定
-        return AECableType.SMART;
+        // 端口节点带 GridFlags.DENSE_CAPACITY（32 频道），连接类型必须与之匹配：
+        // 返回 SMART 会让 AE 按 8 频道主机处理这个端口，而 MatrixChannelNetwork 的
+        // 频道规划用的是 getMaxChannels()/DENSE 容量，两者不一致时会出现“莫名其妙的频道不足”。
+        return AECableType.DENSE_SMART;
     }
 
     @Nullable
@@ -391,6 +424,8 @@ public class MatrixFrameBlockEntity extends AEBaseBlockEntity implements IInWorl
 
     /** 相邻方块变化时清理已经失去线缆/总线邻居的端口。 */
     public void refreshPorts() {
+        // 邻居变化意味着结构可能刚好补齐：清掉负缓存，下一次 AE 查询会重新判定。
+        unformedCheckUntil = 0L;
         if (!(level instanceof ServerLevel) || portNodes.isEmpty()) {
             return;
         }
@@ -439,17 +474,18 @@ public class MatrixFrameBlockEntity extends AEBaseBlockEntity implements IInWorl
         }
 
         if (monitorPos != null) {
+            // 未加载时直接返回：getBlockEntity 会同步加载区块，关服/卸载阶段会形成
+            // “卸载→重新加载”的循环，把保存前的区块清空拖成几十秒。
+            if (!serverLevel.isLoaded(monitorPos)) {
+                return null;
+            }
             BlockEntity blockEntity = serverLevel.getBlockEntity(monitorPos);
             if (blockEntity instanceof MatrixMonitorBlockEntity monitor) {
                 return monitor;
             }
-            if (serverLevel.isLoaded(monitorPos)) {
-                // 监控器方块已不存在，允许下面重新扫描
-                monitorPos = null;
-                setChanged();
-            } else {
-                return null;
-            }
+            // 监控器方块已不存在，允许下面重新扫描
+            monitorPos = null;
+            setChanged();
         }
 
         MatrixStructureMatch match = MatrixMultiblocks.findMatchAt(serverLevel, worldPosition).orElse(null);
@@ -459,6 +495,9 @@ public class MatrixFrameBlockEntity extends AEBaseBlockEntity implements IInWorl
 
         monitorPos = match.monitorPos();
         setChanged();
+        if (!serverLevel.isLoaded(monitorPos)) {
+            return null;
+        }
         BlockEntity blockEntity = serverLevel.getBlockEntity(monitorPos);
         return blockEntity instanceof MatrixMonitorBlockEntity monitor ? monitor : null;
     }

@@ -162,23 +162,8 @@ public class MatrixInfoPage {
     }
 
     /**
-     * 预留：处理核心运行状态的扩展点。
-     *
-     * <p>后续接入配方执行器后，可以在这里按处理核心返回额外的一行（例如“运行中：2/4”）。
-     * 返回 {@code null} 表示不追加任何内容。</p>
+     * 信息页顶部的运行状态分区。
      */
-    @Nullable
-    protected Component processingRuntimeStatus(MatrixStructureInfo.ProcessingCoreEntry entry) {
-        MatrixInfoView view = cachedView;
-        if (view == null) {
-            return null;
-        }
-        MatrixRuntimeView.ProcessRuntime runtime = processRuntime(view, entry);
-        return runtime == null ? null
-                : Component.translatable(KEY_PROCESSING_RUNTIME, runtime.active(), runtime.total());
-    }
-
-    /** 信息页顶部的运行状态分区。 */
     private void addRuntime(MatrixInfoView view, Font font, int width) {
         MatrixRuntimeView runtime = view.runtime();
         addCategoryTitle(KEY_CATEGORY_RUNTIME, font, width);

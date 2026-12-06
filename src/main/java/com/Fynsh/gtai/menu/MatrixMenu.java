@@ -149,7 +149,7 @@ public class MatrixMenu extends AbstractContainerMenu {
 
     /** 当前矩阵族；客户端由菜单数据槽同步，服务端由监控器结构提供。 */
     @Nullable
-    public MatrixFamily getFamily() {
+    private MatrixFamily getFamily() {
         int code = data.get(DATA_FAMILY);
         MatrixFamily[] values = MatrixFamily.values();
         return code > 0 && code <= values.length ? values[code - 1] : null;
@@ -199,11 +199,6 @@ public class MatrixMenu extends AbstractContainerMenu {
     public MatrixPatternStatus blockedPatternStatus(int patternIndex) {
         MatrixInfoView view = infoView;
         return view == null ? null : view.blockedPatterns().get(patternIndex);
-    }
-
-    /** 可见槽位是否应叠加“不可执行”的浅红色滤镜。 */
-    public boolean isPatternBlocked(int visibleIndex) {
-        return isPatternSlotActive(visibleIndex) && blockedPatternStatus(getPatternIndex(visibleIndex)) != null;
     }
 
     public ItemStack getPatternStack(int patternIndex) {

@@ -2,7 +2,6 @@ package com.Fynsh.gtai;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.ModLoadingContext;
@@ -51,7 +50,10 @@ public class GTAIMod {
         // 编码样板物品的注册（种类由 GtaiPatternKind 枚举驱动，只注册物品，不加任何获取途径）
         GtaiPatternItems.register(modEventBus);
 
-        // 199 个矩阵方块；监控器核心与矩阵框架会创建方块实体（8 + 32），其余方块保持轻量结构件
+        // 非方块物品：应用集成组件 / 扩展升级
+        com.Fynsh.gtai.item.GtaiItems.register(modEventBus);
+
+        // 129 个矩阵方块；监控器核心与矩阵框架会创建方块实体（8 + 10），其余方块保持轻量结构件
         MatrixBlocks.register(modEventBus);
         MatrixBlockEntities.register(modEventBus);
 
@@ -79,32 +81,8 @@ public class GTAIMod {
         LOGGER.info("GregTech {} + Applied Energistics 2 {} detected, loading GT/AE integration",
                 loadedVersion(GTCEU_MODID), loadedVersion(AE2_MODID));
 
-        // FMLCommonSetupEvent 在线程池中并行触发，任何涉及注册表的操作都必须放进 enqueueWork
-        event.enqueueWork(() -> {
-            // 要求 §6.9：注册完成后核对方块数量，数量不符以 方块注册表.txt 为准
-            verifyMatrixBlockRegistration();
-
-            // TODO: AE2 与 GTM 的具体对接，例如：    
-            //   - 注册 AE2 的存储通道／格子，让 GT 的机器与总线能被 ME 网络识别
-            //   - 把 GT 的合成配方包装成 AE2 的处理样板（pattern provider）可用形式
-        });
-    }
-
-    /**
-     * 核对矩阵方块的实际注册数量。
-     *
-     * <p>开发期表被改错时会直接暴露在日志里，而不是"游戏里悄悄少了几个方块"。</p>
-     */
-    private static void verifyMatrixBlockRegistration() {
-        long registered = ForgeRegistries.BLOCKS.getKeys().stream()
-                .filter(id -> id.getNamespace().equals(MODID))
-                .count();
-        if (registered != MatrixBlocks.EXPECTED_COUNT) {
-            LOGGER.error("Matrix block registration mismatch: expected {} blocks but the registry holds {}",
-                    MatrixBlocks.EXPECTED_COUNT, registered);
-        } else {
-            LOGGER.info("Registered {} matrix blocks", registered);
-        }
+        // 方块数量不再做完整性校验：定义由 MatrixBlocks 按维度枚举生成，数量由枚举决定。
+        // FMLCommonSetupEvent 在线程池中并行触发，需要访问注册表时再放进 enqueueWork。
     }
 
     /** 读取指定模组实际加载的版本号，未加载时返回 {@code "unknown"}。 */

@@ -20,14 +20,14 @@ public final class MatrixBlockEntities {
     private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister
             .create(ForgeRegistries.BLOCK_ENTITY_TYPES, GTAIMod.MODID);
 
-    /** 8 个矩阵监控器核心共享一个方块实体类型。 */
+    /** 8 个矩阵监控器核心（4 等级 × 普通/扩展）共享一个方块实体类型。 */
     public static final RegistryObject<BlockEntityType<MatrixMonitorBlockEntity>> MATRIX_MONITOR = BLOCK_ENTITIES
             .register("matrix_monitor",
                     () -> BlockEntityType.Builder
                             .of(MatrixMonitorBlockEntity::new, MatrixBlocks.monitorBlocks())
                             .build(null));
 
-    /** 32 种矩阵框架（16 普通 + 16 超净框架）共享一个方块实体类型。 */
+    /** 10 种矩阵框架（2 通用 + 4 族 + 4 超净族框架）共享一个方块实体类型。 */
     public static final RegistryObject<BlockEntityType<MatrixFrameBlockEntity>> MATRIX_FRAME = BLOCK_ENTITIES
             .register("matrix_frame",
                     () -> BlockEntityType.Builder

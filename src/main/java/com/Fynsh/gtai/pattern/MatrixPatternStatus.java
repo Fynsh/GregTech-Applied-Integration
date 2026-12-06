@@ -41,7 +41,15 @@ public enum MatrixPatternStatus {
     CLEANROOM_TYPE_MISMATCH("cleanroom_type", false),
 
     /** 样板产物与配方产物不一致（产物白名单校验失败）。 */
-    RECIPE_MISMATCH("mismatch", false);
+    RECIPE_MISMATCH("mismatch", false),
+
+    /**
+     * 样板所在样板供应器核心因频道不足被过载，样板本身没有问题。
+     *
+     * <p>只会出现在“超出可用容量”的槽位上：补足频道后自动恢复可执行，不需要重新编码。
+     * 与其它状态的区别是这个原因与配方、结构都无关，只和 AE 当前分配到的频道数有关。</p>
+     */
+    OVERLOADED("overload", false);
 
     private final String id;
     private final boolean executable;

@@ -7,7 +7,10 @@ import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
 
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -19,6 +22,11 @@ import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.menu.SlotSemantics;
 import appeng.menu.me.items.PatternEncodingTermMenu;
 
+import com.gregtechceu.gtceu.api.recipe.GTRecipe;
+
+import com.Fynsh.gtai.config.GtaiConfig;
+import com.Fynsh.gtai.recipe.GtRecipeLookup;
+
 /**
  * 服务端执行的“原子编码”逻辑。
  *
@@ -29,6 +37,7 @@ import appeng.menu.me.items.PatternEncodingTermMenu;
  *   <li>空白样板槽里必须有空白样板；</li>
  *   <li>快照必须能构成合法的处理样板（AE2 原生 {@code ProcessingPatternItem#encode}）；</li>
  *   <li>生成结果必须能被正常解码，即对应配方当前确实存在；</li>
+ *   <li>产物快照必须是该配方的真实产物（受 {@code strictRecipeValidation} 配置控制）；</li>
  *   <li>通过后才扣 1 个空白样板并把新样板放进输出槽。</li>
  * </ol>
  */
@@ -99,6 +108,25 @@ public final class PatternEncoder {
             LOGGER.warn("Refusing to encode pattern {} for {}: the recipe could not be validated",
                     kind.path(), recipeId);
             return false;
+        }
+
+        // 客户端快照不可信：开启 strictRecipeValidation 时，样板产物必须是该配方的真实产物，
+        // 与执行期 MatrixPatternEligibility 用同一套白名单规则。输入按约定不校验，
+        // 因为 JEI 编码会丢掉模具/催化剂等“不消耗”物品。
+        if (GtaiConfig.strictRecipeValidation()) {
+            GTRecipe recipe = GtRecipeLookup.find(level, recipeType, recipeId);
+            if (recipe != null
+                    && !MatrixRecipeMatcher.matchesOutputs(recipe, outputs.toArray(new GenericStack[0]))) {
+                LOGGER.warn("Refusing to encode pattern {} for {}: outputs do not match the recipe",
+                        kind.path(), recipeId);
+                Player player = menu.getPlayer();
+                if (player != null) {
+                    player.displayClientMessage(
+                            Component.translatable("message.gtai.encode.mismatch").withStyle(ChatFormatting.RED),
+                            false);
+                }
+                return false;
+            }
         }
 
         // 原子提交

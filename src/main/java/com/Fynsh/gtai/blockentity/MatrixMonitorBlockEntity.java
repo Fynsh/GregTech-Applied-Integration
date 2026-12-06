@@ -1,17 +1,9 @@
 package com.Fynsh.gtai.blockentity;
 
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashSet;
-import java.util.IdentityHashMap;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.TreeMap;
 
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -19,7 +11,6 @@ import org.slf4j.Logger;
 import com.mojang.logging.LogUtils;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -33,29 +24,17 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.registries.ForgeRegistries;
 
-import appeng.api.networking.GridFlags;
-import appeng.api.networking.GridHelper;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
-import appeng.api.networking.crafting.ICraftingProvider;
-import appeng.api.networking.IGridConnection;
-import appeng.api.networking.IGridNode;
-import appeng.api.networking.IGridNodeListener;
-import appeng.api.networking.IManagedGridNode;
 import appeng.blockentity.AEBaseBlockEntity;
 
-import com.Fynsh.gtai.block.MatrixBlockRole;
 import com.Fynsh.gtai.block.MatrixFamily;
-import com.Fynsh.gtai.block.MatrixFrameBlock;
 import com.Fynsh.gtai.config.GtaiConfig;
 import com.Fynsh.gtai.menu.MatrixMenu;
 import com.Fynsh.gtai.multiblock.MatrixEnergyHatch;
@@ -63,11 +42,8 @@ import com.Fynsh.gtai.multiblock.MatrixFormationExplosion;
 import com.Fynsh.gtai.multiblock.MatrixMultiblockDefinition;
 import com.Fynsh.gtai.multiblock.MatrixMultiblocks;
 import com.Fynsh.gtai.multiblock.MatrixInfoView;
-import com.Fynsh.gtai.multiblock.MatrixRuntimeView;
 import com.Fynsh.gtai.multiblock.MatrixStructureInfo;
-import com.Fynsh.gtai.multiblock.MatrixStructureLayout;
 import com.Fynsh.gtai.multiblock.MatrixStructureMatch;
-import com.Fynsh.gtai.pattern.MatrixPatternEligibility;
 import com.Fynsh.gtai.pattern.MatrixPatternRules;
 import com.Fynsh.gtai.pattern.MatrixPatternStatus;
 import com.Fynsh.gtai.runtime.MatrixCraftingProvider;
@@ -77,19 +53,19 @@ import com.Fynsh.gtai.util.TickTaskQueue;
 /**
  * 矩阵监控器核心的方块实体。
  *
- * <p>保存成型状态、渲染信息、多方块详细信息与样板库存，并负责把结构接入 AE 网络
- * （监控器侧频道节点 + 框架侧端口节点）。本阶段提供样板 GUI 菜单与样板存储；
- * 配方执行、能量消耗仍在后续阶段。结构从"未成型"变为"成型"时播放一次玩家获得
- * 经验球的声音；成型结果中的框架外观与能源仓位置会同步到客户端，供 BER 绘制覆盖层。</p>
+ * <p>本类只做三件事：</p>
+ * <ol>
+ *   <li>结构状态机——重扫、成型/失效、信息收集、成型音效与爆炸、延迟清理；</li>
+ *   <li>把结构详情持久化到 NBT，并向客户端同步 BER 需要的少量渲染信息；</li>
+ *   <li>作为 GUI/网络/执行器的门面，把样板、频道、运行时的具体逻辑委托给协作者。</li>
+ * </ol>
  *
- * <p><b>频道策略：</b>需求 = {@code channels.base + perPatternProviderCore × 样板供应器等价数量}；
- * 频道节点按端口容量<b>分块</b>连接，多根线缆分别承担一部分频道。矩阵不会因容量不足
- * 拒绝 AE 连接：AE 实际分配到多少频道，就按多少频道计算可用的样板供应器核心
- * （{@code max(0, linkedChannels - base) / perPatternProviderCore}）。超出部分的核心
- * 视为被过载，对应样板槽暂时不可用，矩阵本身仍保持连接。</p>
+ * <p><b>协作者：</b>{@link MatrixChannelNetwork}（AE 频道节点与框架端口）、
+ * {@link MatrixPatternStore}（样板库存与可执行性）、{@link MatrixRuntime}（任务执行）、
+ * {@link MatrixCraftingProvider}（对 AE 暴露样板）。</p>
  *
  * <p><b>状态分层：</b>AE2 侧只使用 {@link #isFormed()} 这个“是否成型”布尔状态；
- * 外壳类型/等级、能源仓电压、内容方块与过滤器等详细信息保存在
+ * 外壳族、监控器等级、能源仓电压、内容方块与过滤器等详细信息保存在
  * {@link MatrixStructureInfo} 中，并以 {@value MatrixStructureInfo#TAG_ROOT} 子标签写入
  * 本方块实体的 NBT。</p>
  */
@@ -101,39 +77,9 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
     private static final String TAG_FRAME = "gtai_frame";
     private static final String TAG_HATCHES = "gtai_hatches";
     private static final String TAG_OVERVOLTAGE_HATCH = "gtai_overvoltage_hatch";
-    private static final String TAG_PATTERNS = "gtai_patterns";
-    private static final String TAG_PATTERN_SLOT = "slot";
-    private static final String TAG_PATTERN_ITEM = "item";
-
-    /** 单个监控器最多持久化的样板条目数，防止损坏/恶意 NBT 造成过大内存占用。 */
-    private static final int MAX_SAVED_PATTERNS = 65536;
-
-    /** 单个框架端口的最大承载频道数（DENSE_CAPACITY 对应 32）。 */
-    private static final int FRAME_PORT_CHANNEL_CAPACITY = 32;
-
-    /** 防止异常结构创建过多频道节点；超过时视为频道过载，禁止接入。 */
-    private static final int MAX_CHANNEL_NODES = 8192;
 
     /** 重进世界时结构判定的最大重试次数，避免区块加载顺序造成误判。 */
     private static final int MAX_INITIAL_VALIDATION_RETRIES = 3;
-
-    private static final IGridNodeListener<ChannelNodeOwner> CHANNEL_NODE_LISTENER = new IGridNodeListener<>() {
-        @Override
-        public void onSaveChanges(ChannelNodeOwner owner, IGridNode node) {
-            // 频道节点完全由结构信息重建，不需要持久化
-        }
-
-        @Override
-        public void onStateChanged(ChannelNodeOwner owner, IGridNode node, State state) {
-            if (state == State.CHANNEL) {
-                owner.monitor().onChannelNodeStateChanged();
-            }
-        }
-    };
-
-    /** 每个频道节点使用独立 owner，避免同一 owner 的多个节点在 AE 统计中被合并。 */
-    private record ChannelNodeOwner(MatrixMonitorBlockEntity monitor, int index) {
-    }
 
     /** AE2 侧使用的成型状态：只表示结构是否成型，详细信息在 {@link #structureInfo} / NBT 中。 */
     private boolean formed;
@@ -158,8 +104,6 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
     /** 本次数据是否从存档读取，用于进入世界后的首次存储值/实际值校验。 */
     private boolean infoLoadedFromDisk;
 
-    private boolean recoveryScheduled;
-    private boolean reconnectAttempted;
     private boolean initialRefreshDone;
 
     /** 重进世界时区块可能尚未全部加载；先延迟判定，避免把仍然完好的结构误判为失效。 */
@@ -167,50 +111,14 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
     private int initialValidationRetries;
     private boolean initialValidationRetryScheduled;
 
-    /** 每次结构状态切换时递增；旧的延迟恢复任务据此自动失效。 */
-    private int recoveryToken;
+    /** 结构判定因周围区块未加载而推迟时，避免重复排队。 */
+    private boolean structureRetryScheduled;
 
     /** 严格按 gameTime 执行的任务队列；TickTask 在服务端有空闲时间时可能提前执行。 */
     private final TickTaskQueue scheduledTasks = new TickTaskQueue();
 
-    /** 监控器侧真正占用频道的节点；数量 = 1 + 样板供应器等价数量。 */
-    private final List<IManagedGridNode> channelNodes = new ArrayList<>();
-
-    /** 框架端口与频道节点之间的逻辑连接，重建频道时统一销毁。 */
-    private final List<IGridConnection> channelConnections = new ArrayList<>();
-
-    /** 当前已接入的框架端口；只有真正有线缆访问过的框架才会出现在这里。 */
-    private final Map<IGridNode, MatrixFrameBlockEntity> framePorts = new LinkedHashMap<>();
-
-    /** 上次成型扫描到的框架位置，用于失效时解绑。 */
-    private List<BlockPos> framePositions = List.of();
-
-    /** 当前结构应占用的频道数。 */
-    private int requiredChannels;
-
-    /**
-     * AE 实际分配到的频道数（= 拿到频道的频道节点数量）。
-     *
-     * <p>矩阵不再因容量不足拒绝接入；链接成功多少频道就按多少频道计算可用的样板供应器：
-     * 可用核心数 = max(0, linkedChannels - channels.base) / channels.perPatternProviderCore。
-     * 超出部分的核心视为“被过载”，其样板槽暂不可用。</p>
-     */
-    private int linkedChannels;
-
-    /** 频道节点与端口之间的连接分配已排队，避免成型时每块框架各重建一次。 */
-    private boolean channelAssignmentScheduled;
-
-    /** 实际链接数刷新已排队，把同一 tick 内大量 CHANNEL 状态回调合并成一次统计。 */
-    private boolean linkedRefreshQueued;
-
-    /** 延迟刷新已排队（20/60/120 tick 的稳定期刷新合并为一次；周期兜底仍在 serverTick）。 */
-    private boolean linkedRefreshScheduled;
-
-    /** 区块/方块实体刚加载时，强制让相邻线缆重新查询一次框架端口。 */
-    private boolean revalidateFrames;
-
-    /** 防止同一 tick 内重复调度整壳更新。 */
-    private boolean shellRevalidationScheduled;
+    /** AE 连接层：频道节点、框架端口与实际链接数。 */
+    private final MatrixChannelNetwork channels = new MatrixChannelNetwork(this);
 
     /**
      * 从存档/区块恢复时的首次判定不播放声音，避免每次加载世界都响一次。
@@ -221,29 +129,8 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
     /** 读档后的首次有效成型不触发爆炸/音效；等结构判定稳定后清除。 */
     private boolean suppressFormationEffects;
 
-    /**
-     * 监控器中的样板库存。
-     *
-     * <p>用“绝对槽位 -> 样板”的稀疏映射保存：容量由结构中的等价样板供应器数量动态计算，
-     * 容量缩小时已存样板不会被丢弃，只是暂时不可见/不可操作；容量恢复后重新出现。</p>
-     */
-    private final Map<Integer, ItemStack> patternStacks = new TreeMap<>();
-
-    /**
-     * 样板槽 -> 可执行性判定结果。
-     *
-     * <p>只保存“矩阵能否执行这条样板”的结构性结论，不包含电量/频道等临时状态。
-     * GUI 用它绘制浅红色滤镜；后续 AE 样板供应器必须用它决定哪些样板可以对 AE 暴露，
-     * 不能直接暴露整个库存。</p>
-     */
-    private final Map<Integer, MatrixPatternStatus> patternStatuses = new TreeMap<>();
-
-    /** 需要重建 {@link #patternStatuses}；样板、结构或配方表变化时置位。 */
-    private boolean patternStatusesDirty = true;
-
-    /** 上次建表使用的配方表；数据包重载会新建 RecipeManager，据此自动失效。 */
-    @Nullable
-    private RecipeManager patternStatusesRecipeManager;
+    /** 样板库存与可执行性缓存；结构信息或配方表变化时按需重建。 */
+    private final MatrixPatternStore patternStore = new MatrixPatternStore(this);
 
     /** 配方执行器运行时：任务、速度核心占用、并行额度与离线产物缓存。 */
     private final MatrixRuntime runtime = new MatrixRuntime(this);
@@ -254,17 +141,51 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
     /** 每次重建样板状态表时递增，供 AE 样板缓存失效。 */
     private int patternStatusVersion;
 
+    /** 已排队一次“让 AE 重读样板”的延迟通知，避免在 AE 回调栈里同步重入。 */
+    private boolean craftingUpdateScheduled;
+
+    /**
+     * 信息页快照缓存。
+     *
+     * <p>菜单每 tick 都会读取快照；结构/库存/频道变化时 {@link #setChanged()} 递增版本，
+     * 无变化时同一份快照最多复用 10 tick（运行状态本来就按此频率刷新），
+     * 避免每 tick 重建列表与映射。</p>
+     */
+    private int infoRevision;
+    @Nullable
+    private MatrixInfoView cachedInfoView;
+    private int cachedInfoRevision = -1;
+    private long cachedInfoTick = Long.MIN_VALUE;
+
     public MatrixMonitorBlockEntity(BlockPos pos, BlockState state) {
         super(MatrixBlockEntities.MATRIX_MONITOR.get(), pos, state);
+    }
+
+    /**
+     * 方块实体加入世界时立即登记到监控器索引。
+     *
+     * <p>不能只依赖 {@link #onReady()}：本方块继承 {@code AEBaseBlock}（而不是 AE 的
+     * {@code AEBaseEntityBlock}），AE2 不会自动为它排队 ready 回调。旧实现因此在区块加载后
+     * 从未登记，{@code refreshNear} 找不到任何监控器，方块变化（成型、换过滤器）都不会触发重扫。</p>
+     */
+    @Override
+    public void setLevel(net.minecraft.world.level.Level level) {
+        super.setLevel(level);
+        if (level instanceof ServerLevel) {
+            MonitorIndex.add(this);
+            channels.requestRevalidate();
+            // 补上 AE 的首次 tick 回调（端口重连/初始校验），与 setLevel 登记互补。
+            scheduleInit();
+        }
     }
 
     @Override
     public void onReady() {
         super.onReady();
+        MonitorIndex.add(this);
         initialRefreshDone = true;
         // 加载后线缆可能先于/后于本监控器加载，强制重新检查一次框架端口与容量
-        reconnectAttempted = false;
-        revalidateFrames = true;
+        channels.requestRevalidate();
         if ((formed || structureInfo != null) && !initialValidationPending) {
             initialValidationPending = true;
             initialValidationRetries = 0;
@@ -273,14 +194,14 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
         if (formed || structureInfo != null) {
             suppressFormationEffects = true;
         }
-        patternStatusesDirty = true;
+        patternStore.invalidate();
         refreshFormed();
 
         // 结构可能跨越尚未完成加载的区块，下一 tick 再核对一次存储值与实际结构
         if (level instanceof ServerLevel serverLevel) {
             serverLevel.getServer().execute(() -> {
                 if (!isRemoved() && level != null) {
-                    revalidateFrames = true;
+                    channels.requestRevalidate();
                     refreshFormed();
                 }
             });
@@ -327,39 +248,15 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
     /**
      * 通知一个位置附近已加载的监控器重新判定。
      *
-     * <p>矩阵方块没有方块实体，无法像 EAE 那样由每个结构件自己维护集群；这里在
-     * MatrixBlock 放置/移除时扫描附近已加载区块中的监控器。只遍历已加载区块的
-     * block entity 表，不强制加载区块。</p>
+     * <p>矩阵方块没有方块实体，只能由改动点反查监控器。具体查找交给
+     * {@link MonitorIndex}：它按维度保存已加载监控器，避免扫描附近区块里的所有方块实体。</p>
      */
     public static void refreshNear(Level level, BlockPos changed) {
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
         int radius = Math.max(1, GtaiConfig.maxSize());
-        int minChunkX = (changed.getX() - radius) >> 4;
-        int maxChunkX = (changed.getX() + radius) >> 4;
-        int minChunkZ = (changed.getZ() - radius) >> 4;
-        int maxChunkZ = (changed.getZ() + radius) >> 4;
-
-        for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
-            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
-                LevelChunk chunk = serverLevel.getChunkSource().getChunkNow(chunkX, chunkZ);
-                if (chunk == null) {
-                    continue;
-                }
-                // 复制一份，避免 refreshFormed 期间方块实体表发生变化导致并发修改
-                for (BlockEntity blockEntity : List.copyOf(chunk.getBlockEntities().values())) {
-                    if (blockEntity instanceof MatrixMonitorBlockEntity monitor) {
-                        BlockPos pos = monitor.getBlockPos();
-                        if (Math.abs(pos.getX() - changed.getX()) <= radius
-                                && Math.abs(pos.getY() - changed.getY()) <= radius
-                                && Math.abs(pos.getZ() - changed.getZ()) <= radius) {
-                            monitor.refreshFormed(changed);
-                        }
-                    }
-                }
-            }
-        }
+        MonitorIndex.forEachNear(serverLevel, changed, radius, monitor -> monitor.refreshFormed(changed));
     }
 
     /**
@@ -374,6 +271,41 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
      */
     public boolean refreshFormed() {
         return refreshFormed(null);
+    }
+
+    /**
+     * 监控器周围一个最大结构范围内的区块是否都已加载。
+     *
+     * <p>用 {@link ServerLevel#isLoaded(BlockPos)} 只查询、不加载区块。</p>
+     */
+    private boolean structureChunksLoaded(ServerLevel level) {
+        int radius = Math.max(1, GtaiConfig.maxSize());
+        int minChunkX = (worldPosition.getX() - radius) >> 4;
+        int maxChunkX = (worldPosition.getX() + radius) >> 4;
+        int minChunkZ = (worldPosition.getZ() - radius) >> 4;
+        int maxChunkZ = (worldPosition.getZ() + radius) >> 4;
+        for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
+            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
+                if (!level.isLoaded(new BlockPos(chunkX << 4, worldPosition.getY(), chunkZ << 4))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** 区块尚未加载时延后重试；同一时间只排一个。 */
+    private void scheduleStructureRetry() {
+        if (structureRetryScheduled) {
+            return;
+        }
+        structureRetryScheduled = true;
+        scheduleTask(20, () -> {
+            structureRetryScheduled = false;
+            if (!isRemoved()) {
+                refreshFormed();
+            }
+        });
     }
 
     /**
@@ -393,8 +325,15 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
             return formed;
         }
 
+        // 结构可能跨区块：只要周围有区块未加载，就先不做判定。扫描会触发区块加载，
+        // 在玩家离开/关服时会造成“卸载→被扫描拉回→再卸载”的循环。
+        if (!structureChunksLoaded(serverLevel)) {
+            scheduleStructureRetry();
+            return formed;
+        }
+
         boolean wasFormed = formed;
-        boolean forceRevalidate = revalidateFrames;
+        boolean forceRevalidate = channels.needsRevalidate();
         boolean suppressEffects = suppressFormationEffects;
         MatrixStructureMatch next = MatrixMultiblocks.findMatchAt(serverLevel, worldPosition).orElse(null);
 
@@ -436,19 +375,20 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
         formed = next != null;
         frameState = next == null ? null : next.frameState();
         energyHatches = next == null ? List.of() : next.energyHatches();
-        // 结构内容（核心/超净间/等级）可能已经变化，样板可执行性需要重算
-        patternStatusesDirty = true;
+        // 只有结构真的变化时才需要重算样板可执行性；相邻方块引起的一次无变化重扫不再触发整表重建
+        if (changed) {
+            patternStore.invalidate();
+        }
 
         // 接入/断开 AE：频道数 = 1 + 样板供应器等价数量
         if (next != null) {
             dataClearAt = -1L;
             if (changed) {
                 // 结构形状/类型发生变化时，旧的延迟恢复任务不再适用于新结构
-                recoveryScheduled = false;
-                recoveryToken++;
+                channels.onStructureChanged();
             }
             if (!wasFormed) {
-                reconnectAttempted = false;
+                channels.resetReconnect();
             }
             // 进入世界/结构变化后，用实际扫描值校正存档里的旧快照；
             // 若实际扫描失败则保留旧数据，绝不因一次失败清空。
@@ -458,19 +398,19 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
             MatrixStructureInfo effectiveInfo = nextInfo != null ? nextInfo : structureInfo;
             int required = effectiveInfo == null ? GtaiConfig.channelBase() : effectiveInfo.requiredChannels();
             // 不再因容量不足拒绝接入：按结构需求建好全部频道节点，由 AE 决定实际链接多少。
-            updateChannels(required);
-            syncFrames(next);
+            channels.update(required);
+            channels.syncFrames(next);
             if (changed || forceRevalidate) {
-                scheduleLinkedChannelRefresh(20);
+                channels.scheduleLinkedRefresh(20);
             }
 
             // 成型/重载后，让整个外壳向周围发送方块更新：
             // 已存在的 AE 线缆会重新查询框架端口，避免“先放线缆后建矩阵”或重进世界后频道为 0。
             if (changed || forceRevalidate) {
-                scheduleShellNeighborUpdates(next.layout());
-                scheduleChannelRecovery();
+                channels.scheduleShellNeighborUpdates(next.layout());
+                channels.scheduleRecovery();
                 // syncFrames 可能在本 tick 内才建立端口连接；只在结构状态变化时再 repath
-                repathChannelNetworks();
+                channels.repath();
             }
 
             if (!wasFormed && !suppressFormationSound && !suppressEffects && nextInfo != null) {
@@ -486,12 +426,8 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
             }
         } else {
             // 结构失效只断开 AE 和端口，数据保留到延迟清理时间
-            recoveryScheduled = false;
-            reconnectAttempted = false;
-            recoveryToken++;
             setPendingOvervoltageHatch(null);
-            clearChannels();
-            clearFrames();
+            channels.clear();
             scheduleDataClear();
         }
 
@@ -516,192 +452,6 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
         return formed;
     }
 
-    /**
-     * 把频道节点按端口容量分块连接到端口。
-     *
-     * <p>第一轮按每个端口的容量填充，使多根线缆的容量分别承担一部分频道，避免旧实现
-     * “所有节点连所有端口”时 AE 生成树把频道全压到一个入口。</p>
-     *
-     * <p>若容量估算不足以放下全部节点，剩余节点继续轮流挂到端口上，由 AE 自行决定
-     * 哪些节点最终拿到频道——矩阵不拒绝接入，实际链接数由
-     * {@link #refreshLinkedChannels()} 统计，超出的核心视为过载、样板槽不可用。</p>
-     */
-    private void assignChannelsToPorts() {
-        disconnectAllPorts();
-        if (!formed || channelNodes.isEmpty() || framePorts.isEmpty()) {
-            return;
-        }
-
-        List<IGridNode> ports = new ArrayList<>(framePorts.keySet());
-        ports.sort(Comparator.comparingLong(this::portOrder)
-                .thenComparingInt(port -> port.getConnectedSides().stream()
-                        .mapToInt(Direction::ordinal).min().orElse(Integer.MAX_VALUE)));
-
-        Set<IGridNode> usedNeighbors = Collections.newSetFromMap(new IdentityHashMap<>());
-        int[] capacities = new int[ports.size()];
-        for (int i = 0; i < ports.size(); i++) {
-            IGridNode neighbor = inWorldNeighbor(ports.get(i));
-            if (neighbor == null || !usedNeighbors.add(neighbor)) {
-                continue;
-            }
-            capacities[i] = Math.min(portChannelCapacity(ports.get(i)), nodeChannelCapacity(neighbor));
-        }
-
-        int next = 0;
-        // 第一轮：按容量分块，尽量让每根线缆刚好承担自己的份额。
-        for (int i = 0; i < ports.size() && next < channelNodes.size(); i++) {
-            for (int slot = 0; slot < capacities[i] && next < channelNodes.size(); slot++) {
-                connectChannel(ports.get(i), next++);
-            }
-        }
-        // 第二轮：容量估算可能偏低/线缆尚未完成入网，剩余节点也挂上去让 AE 自己裁决。
-        int cursor = 0;
-        while (next < channelNodes.size()) {
-            connectChannel(ports.get(cursor % ports.size()), next++);
-            cursor++;
-        }
-
-        repathChannelNetworks();
-        // AE 的实际分配要等路径计算完成；多次刷新覆盖控制器启动、分频等延迟。
-        scheduleLinkedChannelRefresh(20);
-        scheduleLinkedChannelRefresh(60);
-        scheduleLinkedChannelRefresh(120);
-    }
-
-    private void connectChannel(IGridNode port, int index) {
-        if (index < 0 || index >= channelNodes.size()) {
-            return;
-        }
-        IGridNode channel = channelNodes.get(index).getNode();
-        if (channel == null) {
-            return;
-        }
-        try {
-            channelConnections.add(GridHelper.createConnection(port, channel));
-        } catch (RuntimeException e) {
-            LOGGER.warn("Failed to connect a matrix channel node at {} to its frame port", worldPosition, e);
-        }
-    }
-
-    /** 合并同一 tick 内的多次端口变化，只重建一次频道分配。 */
-    private void scheduleChannelAssignment() {
-        if (channelAssignmentScheduled || !(level instanceof ServerLevel)) {
-            return;
-        }
-        channelAssignmentScheduled = true;
-        scheduleTask(1, () -> {
-            channelAssignmentScheduled = false;
-            if (!isRemoved() && formed) {
-                assignChannelsToPorts();
-            }
-        });
-    }
-
-    /** 由框架在邻居变化时调用：线缆可能增删/更换，重排频道连接并刷新实际链接数。 */
-    void requestChannelRecheck() {
-        if (!formed) {
-            return;
-        }
-        scheduleChannelAssignment();
-        scheduleLinkedChannelRefresh(20);
-    }
-
-    private void scheduleLinkedChannelRefresh(int delay) {
-        if (!(level instanceof ServerLevel)) {
-            return;
-        }
-        if (delay <= 0) {
-            refreshLinkedChannels();
-            return;
-        }
-        if (linkedRefreshScheduled) {
-            return;
-        }
-        linkedRefreshScheduled = true;
-        scheduleTask(delay, () -> {
-            linkedRefreshScheduled = false;
-            refreshLinkedChannels();
-        });
-    }
-
-    /**
-     * 统计 AE 实际分配给矩阵的频道数。
-     *
-     * <p>使用 {@link IGridNode#isActive()} 而不是只读 {@code getUsedChannels()}：
-     * 后者只是上一次路径计算的缓存值，线缆/网络断电或尚未完成启动时仍可能大于 0，
-     * 从而把“离线线缆”误判成已接入。{@code isActive()} 同时要求节点已通电、网格已完成
-     * 路径启动，并且（对需要频道的节点）确实拿到了频道，这才是“实际传递的频道”。</p>
-     *
-     * <p>监控器用它计算“可用的样板供应器核心”：
-     * {@code (linkedChannels - channels.base) / channels.perPatternProviderCore}。
-     * 超出实际链接数的核心不会让矩阵断开，只是对应数量的样板槽暂时不可用。</p>
-     */
-    private void refreshLinkedChannels() {
-        if (isRemoved() || !formed) {
-            return;
-        }
-        int linked = 0;
-        for (IManagedGridNode managed : channelNodes) {
-            IGridNode node = managed.getNode();
-            if (node != null && node.isActive()) {
-                linked++;
-            }
-        }
-        if (linked != linkedChannels) {
-            linkedChannels = linked;
-            setChanged();
-        }
-    }
-
-    /**
-     * 一个外部 AE 节点可向矩阵提供的频道数。
-     *
-     * <p>节点已入网时直接使用 {@code getMaxChannels()}，它会自动反映密集线缆、频道模式
-     * （X2/X3/X4/无限）等规则；节点尚未入网时退回 8/32 的默认值。</p>
-     */
-    private static int nodeChannelCapacity(IGridNode node) {
-        if (node.hasFlag(GridFlags.CANNOT_CARRY)) {
-            return 0;
-        }
-        try {
-            int max = node.getMaxChannels();
-            if (max > 0) {
-                return Math.min(MAX_CHANNEL_NODES, max);
-            }
-        } catch (RuntimeException ignored) {
-            // 节点尚未入网：getMaxChannels 需要 grid，退回端口默认容量
-        }
-        return node.hasFlag(GridFlags.DENSE_CAPACITY) ? FRAME_PORT_CHANNEL_CAPACITY : 8;
-    }
-
-    /** 单个框架端口自身可承载的频道数（密集端口 32，频道模式放大时更高）。 */
-    private static int portChannelCapacity(IGridNode port) {
-        try {
-            int max = port.getMaxChannels();
-            if (max > 0) {
-                return Math.min(MAX_CHANNEL_NODES, max);
-            }
-        } catch (RuntimeException ignored) {
-            // 端口尚未入网时按密集端口默认值处理
-        }
-        return FRAME_PORT_CHANNEL_CAPACITY;
-    }
-
-    private long portOrder(IGridNode port) {
-        Object owner = port.getOwner();
-        return owner instanceof MatrixFrameBlockEntity frame ? frame.getBlockPos().asLong() : Long.MAX_VALUE;
-    }
-
-    @Nullable
-    private static IGridNode inWorldNeighbor(IGridNode port) {
-        for (IGridConnection connection : port.getInWorldConnections().values()) {
-            IGridNode other = connection.getOtherSide(port);
-            if (other != null) {
-                return other;
-            }
-        }
-        return null;
-    }
 
     /**
      * 用实际扫描值校正监控器详情。
@@ -731,6 +481,10 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
             return;
         }
 
+        if (!level.isLoaded(match.monitorPos())) {
+            LOGGER.warn("Matrix monitor at {} is not loaded; structure info was not written", match.monitorPos());
+            return;
+        }
         if (level.getBlockEntity(match.monitorPos()) instanceof MatrixMonitorBlockEntity monitor) {
             monitor.setStructureInfo(info);
         } else {
@@ -759,7 +513,7 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
         // 后续若增加材料缓存等持久数据，也必须在这里一起清理
         dataClearAt = -1L;
         infoLoadedFromDisk = false;
-        patternStatusesDirty = true;
+        patternStore.invalidate();
         setPendingOvervoltageHatch(null);
         onStructureDataCleared();
     }
@@ -816,7 +570,7 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
         refreshFormed();
     }
 
-    private void scheduleTask(int delay, Runnable action) {
+    void scheduleTask(int delay, Runnable action) {
         if (level instanceof ServerLevel serverLevel) {
             scheduledTasks.schedule(serverLevel.getGameTime(), delay, action);
         }
@@ -834,7 +588,7 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
         runtime.tick(serverLevel);
         // 每秒兜底刷新一次实际链接数：频道被其他机器抢占、路径重算等未必每次都触发节点回调。
         if (formed && serverLevel.getGameTime() % 20L == 0L) {
-            refreshLinkedChannels();
+            channels.refreshLinkedChannels();
         }
         checkPendingOvervoltage(serverLevel);
         if (!initialRefreshDone) {
@@ -859,317 +613,20 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
             return;
         }
         structureInfo = info;
-        patternStatusesDirty = true;
+        patternStore.invalidate();
         setChanged();
         // 结构详情只保存在存档中，客户端渲染不依赖它；后续 GUI 应使用菜单数据同步
     }
 
-    /**
-     * 按当前结构重建监控器侧的频道节点。
-     *
-     * <p>频道节点是普通的、非世界内节点，每个都带 {@code REQUIRE_CHANNEL}，因此
-     * AE 会把它们各算作一个独立频道。框架端口节点本身不占频道，只负责把线缆的
-     * 频道转发到这些节点。结构总频道数因此严格等于节点数量。</p>
-     *
-     * <p>节点本身不在这里绑定端口；实际连接由 {@link #assignChannelsToPorts()} 按
-     * 每个端口的 8/32 容量分块建立。</p>
-     */
-    private void updateChannels(int required) {
-        int requested = Math.max(0, required);
-        int count = Math.min(requested, MAX_CHANNEL_NODES);
-        if (requested == requiredChannels && channelNodes.size() == count) {
-            return;
-        }
-
-        clearChannels();
-        requiredChannels = requested;
-
-        if (!(level instanceof ServerLevel serverLevel) || count == 0) {
-            return;
-        }
-
-        for (int index = 0; index < count; index++) {
-            createChannelNode(serverLevel, index);
-        }
-
-        // 具体连到哪些端口由 assignChannelsToPorts 决定；多出来的节点保持未连接。
-        scheduleChannelAssignment();
-        repathChannelNetworks();
-    }
-
-    private void createChannelNode(ServerLevel serverLevel, int index) {
-        IManagedGridNode node = GridHelper.createManagedNode(new ChannelNodeOwner(this, index), CHANNEL_NODE_LISTENER)
-                .setInWorldNode(false)
-                .setFlags(GridFlags.REQUIRE_CHANNEL)
-                .setIdlePowerUsage(0)
-                .setTagName("gtai_matrix_channel_" + index)
-                .setVisualRepresentation(getBlockState().getBlock());
-        if (index == 0) {
-            // 只把样板供应器挂在主频道节点上，避免 AE 看到重复的 provider。
-            node.addService(ICraftingProvider.class, craftingProvider);
-        }
-        node.create(serverLevel, worldPosition);
-        channelNodes.add(node);
-        if (index == 0 && node.getNode() != null) {
-            ICraftingProvider.requestUpdate(node);
-        }
-    }
-
-    private void clearChannels() {
-        disconnectAllPorts();
-        for (IManagedGridNode node : channelNodes) {
-            node.destroy();
-        }
-        channelNodes.clear();
-        requiredChannels = 0;
-        linkedChannels = 0;
-    }
-
-    /** 结构成型后延迟 repath；若端口仍为 0 频道，再重建一次线缆/端口/频道节点。 */
-    private void scheduleChannelRecovery() {
-        if (!(level instanceof ServerLevel) || recoveryScheduled) {
-            return;
-        }
-        recoveryScheduled = true;
-        int token = recoveryToken;
-        for (int delay : new int[] { 20, 60, 200 }) {
-            scheduleTask(delay, () -> {
-                if (token != recoveryToken || isRemoved() || !(level instanceof ServerLevel)) {
-                    return;
-                }
-                if (delay >= 20) {
-                    repathChannelNetworks();
-                }
-                if (delay >= 60) {
-                    recoverChannelsIfNeeded();
-                }
-                if (delay >= 200) {
-                    recoveryScheduled = false;
-                }
-            });
-        }
-    }
-
-    /** 结构节点在重载后可能已齐全，但 AE 路径尚未重新计算；主动 repath 一次。 */
-    private void repathChannelNetworks() {
-        if (channelNodes.isEmpty() && framePorts.isEmpty()) {
-            return;
-        }
-        Set<IGrid> grids = new HashSet<>();
-        for (IManagedGridNode managed : channelNodes) {
-            IGridNode node = managed.getNode();
-            if (node != null && node.getGrid() != null) {
-                grids.add(node.getGrid());
-            }
-        }
-        for (IGridNode port : framePorts.keySet()) {
-            if (port.getGrid() != null) {
-                grids.add(port.getGrid());
-            }
-        }
-        for (IGrid grid : grids) {
-            grid.getPathingService().repath();
-        }
-    }
-
-    /** 重载后端口存在但 AE 路径没有分配任何频道时，重建一次框架端口。 */
-    private void recoverChannelsIfNeeded() {
-        if (!formed || channelNodes.isEmpty() || framePorts.isEmpty()
-                || maxFramePortUsedChannels() > 0 || reconnectAttempted) {
-            return;
-        }
-        reconnectAttempted = true;
-        int required = requiredChannels;
-        Set<MatrixFrameBlockEntity> frames = new HashSet<>(framePorts.values());
-        // 频道节点本身也可能落在旧的断开 grid 中；连同端口一起重建。
-        // recreatePorts 会重新创建 in-world 端口，AE 随之重新扫描并建连；
-        // 与旧实现“替换同种线缆 part”效果等价，但不会破坏线缆总线中的其它 part。
-        clearChannels();
-        updateChannels(required);
-        for (MatrixFrameBlockEntity frame : frames) {
-            frame.recreatePorts();
-        }
-        repathChannelNetworks();
-        scheduleLinkedChannelRefresh(20);
-    }
-
-    /** 由框架方块实体在端口建立后调用。 */
-    void attachFramePort(MatrixFrameBlockEntity frame, IGridNode port) {
-        if (port == null || !(level instanceof ServerLevel)) {
-            return;
-        }
-
-        MatrixFrameBlockEntity previous = framePorts.put(port, frame);
-        if (previous == frame) {
-            return;
-        }
-
-        // 新端口出现后统一重排一次频道分配；同一 tick 的多块框架只排一次。
-        scheduleChannelAssignment();
-        repathChannelNetworks();
-    }
-
-    /** 框架端口的线缆连接发生变化后重新测量容量并重排频道。 */
-    void onFramePortConnectionChanged() {
-        if (!(level instanceof ServerLevel) || framePorts.isEmpty()) {
-            return;
-        }
-
-        scheduleChannelAssignment();
-        scheduleLinkedChannelRefresh(20);
-    }
-
-    /** 由框架方块实体在拆除/解绑时调用。 */
-    void detachFramePort(IGridNode port) {
-        if (port == null || framePorts.remove(port) == null) {
-            return;
-        }
-
-        disconnectPort(port);
-        scheduleChannelAssignment();
-        scheduleLinkedChannelRefresh(20);
-    }
-
-    private void disconnectPort(IGridNode port) {
-        if (port == null) {
-            return;
-        }
-        for (Iterator<IGridConnection> iterator = channelConnections.iterator(); iterator.hasNext();) {
-            IGridConnection connection = iterator.next();
-            if (connection.a() == port || connection.b() == port) {
-                try {
-                    connection.destroy();
-                } catch (RuntimeException ignored) {
-                    // 节点可能已被区块卸载/网络重建销毁
-                }
-                iterator.remove();
-            }
-        }
-    }
-
-    private void disconnectAllPorts() {
-        for (IGridConnection connection : channelConnections) {
-            try {
-                connection.destroy();
-            } catch (RuntimeException ignored) {
-                // 节点可能已被区块卸载/网络重建销毁
-            }
-        }
-        channelConnections.clear();
-    }
-
-    /**
-     * 把结构内的框架方块绑定到本监控器；只有位置发生变化时才触发相邻线缆重新扫描。
-     */
-    private void syncFrames(MatrixStructureMatch match) {
-        if (!(level instanceof ServerLevel serverLevel)) {
-            return;
-        }
-
-        boolean forceRevalidate = revalidateFrames;
-        revalidateFrames = false;
-        List<BlockPos> previous = framePositions;
-
-        // 验证阶段已经记录了框架位置；这里只需回读这些位置，不再遍历整个包围盒。
-        List<BlockPos> current = new ArrayList<>();
-        for (BlockPos pos : match.layout().positions(MatrixBlockRole.FRAME)) {
-            BlockState state = serverLevel.getBlockState(pos);
-            if (state.getBlock() instanceof MatrixFrameBlock) {
-                current.add(pos);
-            }
-        }
-        Set<BlockPos> currentSet = new HashSet<>(current);
-
-        for (BlockPos pos : current) {
-            BlockState state = serverLevel.getBlockState(pos);
-            if (serverLevel.getBlockEntity(pos) instanceof MatrixFrameBlockEntity frame) {
-                boolean changed = frame.bindToMonitor(worldPosition);
-                if (changed || forceRevalidate) {
-                    // 延后到下一 tick，避免在成型判定过程中触发监控器/线缆的递归刷新
-                    serverLevel.getServer().execute(() -> {
-                        if (!isRemoved() && level != null) {
-                            level.updateNeighborsAt(pos, state.getBlock());
-                        }
-                    });
-                }
-            }
-        }
-
-        // 结构边界变化后，旧框架不应继续保留端口/频道容量
-        for (BlockPos old : previous) {
-            if (!currentSet.contains(old)
-                    && serverLevel.getBlockEntity(old) instanceof MatrixFrameBlockEntity frame) {
-                frame.unbindFromMonitor();
-            }
-        }
-        framePositions = List.copyOf(current);
-    }
-
-    /**
-     * 让结构的每一个外壳方块在下一 tick 向六个方向发送方块更新。
-     *
-     * <p>AE 线缆/总线只有在接到邻居更新时才会重新调用框架的 {@code getGridNode}。
-     * 因此在结构成型、世界重载、或框架端口重建后，仅更新框架本身不够：整壳更新可以
-     * 保证任何贴在外壳上的线缆都重新尝试接入，同时也不会在结构内部造成无限递归
-     * （监控器只在外壳边界之外的方块上发更新，且同一 tick 只调度一次）。</p>
-     */
-    private void scheduleShellNeighborUpdates(MatrixStructureLayout layout) {
-        if (shellRevalidationScheduled || !(level instanceof ServerLevel serverLevel)) {
-            return;
-        }
-        shellRevalidationScheduled = true;
-
-        serverLevel.getServer().execute(() -> {
-            shellRevalidationScheduled = false;
-            if (isRemoved() || !(level instanceof ServerLevel currentLevel)) {
-                return;
-            }
-
-            // 外壳位置同样来自验证快照，不再重新遍历整个包围盒。
-            for (BlockPos pos : layout.shell()) {
-                BlockState state = currentLevel.getBlockState(pos);
-                currentLevel.updateNeighborsAt(pos, state.getBlock());
-            }
-        });
-    }
-
-    private void clearFrames() {
-        if (level instanceof ServerLevel serverLevel) {
-            // 端口可能来自尚未写入 framePositions 的框架（例如线缆先于同步查询），
-            // 因此以 framePorts 的 owner 为准，避免留下无法回收的端口节点。
-            Set<MatrixFrameBlockEntity> frames = new HashSet<>(framePorts.values());
-            for (BlockPos pos : framePositions) {
-                if (serverLevel.getBlockEntity(pos) instanceof MatrixFrameBlockEntity frame) {
-                    frames.add(frame);
-                }
-            }
-            for (MatrixFrameBlockEntity frame : frames) {
-                frame.unbindFromMonitor();
-            }
-        }
-        framePositions = List.of();
-        framePorts.clear();
-    }
 
     /** 当前结构要求的频道数；未成型时为 0。 */
     public int requiredChannels() {
-        return requiredChannels;
-    }
-
-    /**
-     * 是否存在“因频道不足而不可用”的样板供应器核心。
-     *
-     * <p>矩阵本身仍保持 AE 连接；只是实际链接的频道数少于结构需求，超出部分的运行能力
-     * 降级（见 {@link #effectivePatternProviderCount()}）。样板存储容量不随此缩减。</p>
-     */
-    public boolean isChannelOverloaded() {
-        // 完全没有链接时属于“未接入”，不算过载；部分链接但不足才是过载。
-        return formed && linkedChannels > 0 && linkedChannels < requiredChannels;
+        return channels.requiredChannels();
     }
 
     /** 当前 AE 实际分配给矩阵的频道数。 */
     public int linkedChannels() {
-        return linkedChannels;
+        return channels.linkedChannels();
     }
 
     /** 样板可执行性版本号；变化时 AE 样板缓存需要重建。 */
@@ -1177,29 +634,10 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
         return patternStatusVersion;
     }
 
-    /** 让 AE 重新读取本矩阵的样板列表。 */
-    private void requestCraftingUpdate() {
-        for (IManagedGridNode node : channelNodes) {
-            if (node.getNode() != null) {
-                ICraftingProvider.requestUpdate(node);
-            }
-        }
-    }
-
-    /**
-     * 第一个已入网的频道节点的网格；没有可用节点时返回 {@code null}。
-     *
-     * <p>仅用于把产物写回 ME 存储；频道节点本身已经决定矩阵是否接入 AE。</p>
-     */
+    /** 第一个已入网的频道节点的网格；没有可用节点时返回 {@code null}。 */
     @Nullable
     public IGrid getActiveGrid() {
-        for (IManagedGridNode node : channelNodes) {
-            IGridNode gridNode = node.getNode();
-            if (gridNode != null && gridNode.getGrid() != null) {
-                return gridNode.getGrid();
-            }
-        }
-        return null;
+        return channels.activeGrid();
     }
 
     /** 配方执行器运行时。 */
@@ -1207,27 +645,14 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
         return runtime;
     }
 
-    private void onChannelNodeStateChanged() {
-        // AE 可能在同一 tick 为大量节点回调 CHANNEL 状态；合并到下一 tick 统计一次，
-        // 避免 O(N²) 的全量遍历。
-        if (linkedRefreshQueued) {
-            return;
-        }
-        linkedRefreshQueued = true;
-        scheduleTask(1, () -> {
-            linkedRefreshQueued = false;
-            refreshLinkedChannels();
-        });
-    }
-
     /** 当前已创建的频道节点数量；正常情况下等于 {@link #requiredChannels()}。 */
     public int channelNodeCount() {
-        return channelNodes.size();
+        return channels.nodeCount();
     }
 
-    /** 当前已接入的框架端口数量，用于后续界面/运行状态判断。 */
+    /** 当前已接入的框架端口数量，用于界面/运行状态判断。 */
     public int framePortCount() {
-        return framePorts.size();
+        return channels.portCount();
     }
 
     /**
@@ -1237,15 +662,11 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
      * <p>框架端口为 0 表示没有任何线缆/总线真正接到矩阵上，此时即使历史上残留了
      * 频道计数也必须视为“未接入”，否则界面会错误显示绿色状态。</p>
      *
-     * <p>后续配方运行逻辑应以此为启动条件；刚重进世界时 {@link #isFormed()} 可能已经为 true，
+     * <p>配方运行逻辑应以此为启动条件；刚重进世界时 {@link #isFormed()} 可能已经为 true，
      * 但端口/路径还未恢复，不能立刻开始发配方。</p>
      */
     public boolean isAeNetworkOperational() {
-        if (!formed || initialValidationPending || framePorts.isEmpty()) {
-            return false;
-        }
-        // 不再要求“全部频道节点都拿到频道”：部分链接时矩阵依然可用，只是可用核心数减少。
-        return requiredChannels <= 0 || linkedChannels > 0;
+        return channels.isOperational();
     }
 
     /** 重进世界后的初次结构判定是否仍在重试。 */
@@ -1253,24 +674,40 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
         return initialValidationPending;
     }
 
-    /** 已接入端口上的最大频道占用，用于诊断 AE 重载后的实际频道数。 */
-    public int maxFramePortUsedChannels() {
-        int max = 0;
-        for (IGridNode port : framePorts.keySet()) {
-            max = Math.max(max, port.getUsedChannels());
-        }
-        return max;
-    }
-
     /** 当前是否成型。这是 AE2 侧唯一使用的多方块状态。 */
     public boolean isFormed() {
         return formed;
     }
 
-    /** 当前匹配到的结构定义；未成型时为 {@code null}。 */
+    // ------------------------------------------------------------------
+    // 框架端口回调（由 MatrixFrameBlockEntity 调用）
+    // ------------------------------------------------------------------
+
+    void attachFramePort(MatrixFrameBlockEntity frame, IGridNode port) {
+        channels.attachFramePort(frame, port);
+    }
+
+    void detachFramePort(IGridNode port) {
+        channels.detachFramePort(port);
+    }
+
+    void onFramePortConnectionChanged() {
+        channels.onFramePortConnectionChanged();
+    }
+
+    void requestChannelRecheck() {
+        channels.requestChannelRecheck();
+    }
+
+    /** 供频道层/运行时使用的服务端世界；客户端或已卸载时返回 {@code null}。 */
     @Nullable
-    public MatrixMultiblockDefinition structure() {
-        return match == null ? null : match.definition();
+    ServerLevel serverLevel() {
+        return level instanceof ServerLevel serverLevel ? serverLevel : null;
+    }
+
+    /** 频道节点 0 挂载的样板供应器。 */
+    MatrixCraftingProvider craftingProvider() {
+        return craftingProvider;
     }
 
     /**
@@ -1295,6 +732,7 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
     @Nullable
     public static MatrixMonitorBlockEntity findFromStructure(Level level, BlockPos pos) {
         return MatrixMultiblocks.findMatchAt(level, pos)
+                .filter(match -> level.isLoaded(match.monitorPos()))
                 .map(match -> level.getBlockEntity(match.monitorPos()))
                 .filter(MatrixMonitorBlockEntity.class::isInstance)
                 .map(MatrixMonitorBlockEntity.class::cast)
@@ -1345,11 +783,12 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
         int structureProviders = info.patternProviderCount();
         int perProvider = GtaiConfig.channelPerPatternProvider();
         int base = GtaiConfig.channelBase();
+        int linked = channels.linkedChannels();
         if (perProvider <= 0) {
             // 核心不占频道时，只要基础频道链接成功就全部可用。
-            return linkedChannels >= base ? structureProviders : 0;
+            return linked >= base ? structureProviders : 0;
         }
-        int providerChannels = Math.max(0, linkedChannels - base);
+        int providerChannels = Math.max(0, linked - base);
         return Math.min(structureProviders, providerChannels / perProvider);
     }
 
@@ -1363,33 +802,42 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
      * 样板页使用的 {@link #patternCapacity()} 仍是结构总容量，两者含义不同。</p>
      */
     public MatrixInfoView createInfoView() {
+        ServerLevel serverLevel = serverLevel();
+        if (serverLevel == null) {
+            return buildInfoView();
+        }
+        long now = serverLevel.getGameTime();
+        if (cachedInfoView != null && cachedInfoRevision == infoRevision && now - cachedInfoTick < 10L) {
+            return cachedInfoView;
+        }
+        cachedInfoView = buildInfoView();
+        cachedInfoRevision = infoRevision;
+        cachedInfoTick = now;
+        return cachedInfoView;
+    }
+
+    private MatrixInfoView buildInfoView() {
         ensurePatternStatuses();
         MatrixStructureInfo info = structureInfo;
         if (info == null) {
-            return new MatrixInfoView(false, matrixFamily(), 0, 0, 0, 0,
-                    false, 0, 0, 0, 0,
-                    List.of(), List.of(), List.of(), false, false, MatrixStructureInfo.FilterType.NONE, 0,
-                    Map.of(), MatrixRuntimeView.EMPTY);
+            return MatrixInfoView.empty(matrixFamily());
         }
         // GUI 每 tick 都会构造快照：这里重新按实际活跃频道统计，断电/断线能立即反映到界面，
         // 而不是等待 serverTick 的 20 tick 周期兜底刷新。
-        refreshLinkedChannels();
-        int availableProviders = effectivePatternProviderCount();
-        long availableCapacity = (long) availableProviders * GtaiConfig.patternSlotsPerProvider();
+        channels.refreshLinkedChannels();
+        // 与“样板过载”判定保持同一口径：AE 链路还没就绪时不算过载，避免界面整片红灯
+        boolean overloadJudged = channels.isOperational();
+        int availableProviders = overloadJudged ? effectivePatternProviderCount() : info.patternProviderCount();
+        int availableCapacity = overloadJudged ? availablePatternCapacity() : patternCapacity();
 
-        Map<Integer, MatrixPatternStatus> blockedPatterns = new TreeMap<>();
-        for (Map.Entry<Integer, MatrixPatternStatus> entry : patternStatuses.entrySet()) {
-            if (!entry.getValue().executable()) {
-                blockedPatterns.put(entry.getKey(), entry.getValue());
-            }
-        }
+        Map<Integer, MatrixPatternStatus> blockedPatterns = patternStore.blocked();
 
         return new MatrixInfoView(
                 info.monitorExtended(),
                 info.shellType(),
                 info.patternProviderCount(),
                 availableProviders,
-                (int) Math.min(Integer.MAX_VALUE, Math.max(0L, availableCapacity)),
+                availableCapacity,
                 usedPatternCount(),
                 isAeNetworkOperational(),
                 linkedChannels(),
@@ -1410,8 +858,8 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
     /**
      * 样板总容量：{@code 每份等价样板供应器的槽数 × 结构中已存储的等价样板供应器数量}。
      *
-     * <p>这是任务要求的存储容量定义，与 AE 当前是否链接到足够频道无关；频道不足只影响
-     * 后续配方运行能力（见 {@link #effectivePatternProviderCount()}），不会缩减样板槽。</p>
+     * <p>这是存储容量定义，与 AE 当前是否链接到足够频道无关；频道不足不会缩减样板槽，
+     * 只影响“能给 AE 暴露多少槽”（见 {@link #availablePatternCapacity()}）。</p>
      */
     public int patternCapacity() {
         MatrixStructureInfo info = structureInfo;
@@ -1423,16 +871,37 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
     }
 
     /**
+     * 当前可以对 AE 暴露的样板槽上限：{@code 可用等价样板供应器数量 × 每核心槽数}。
+     *
+     * <p>频道不足时，超出可用容量的样板槽不再暴露给 AE（因此无法下单），但样板仍保存在
+     * 库存里、不会丢失；频道恢复后可用数量回升，样板会自动重新暴露。这样“频道不足”
+     * 就真正体现为产能下降，而不是只改一行界面文字。</p>
+     */
+    public int availablePatternCapacity() {
+        long capacity = (long) effectivePatternProviderCount() * GtaiConfig.patternSlotsPerProvider();
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(0L, capacity));
+    }
+
+    /**
+     * 从哪个绝对槽位开始算“被频道过载”。
+     *
+     * <p>只有 AE 链路真正建立后才判定过载：重进世界、重接线或频道路径重算时
+     * {@code linkedChannels} 会短暂为 0，若此时直接按可用容量计算，会把整个矩阵判成
+     * 全部过载（样板页整片标红且无法下单）。链路未就绪时返回结构总容量，即“不判定过载”；
+     * 此时 AE 本来也无法下单，等频道恢复后下一次 {@code ensure} 会重新判定。</p>
+     */
+    int patternOverloadBoundary() {
+        return channels.isOperational() ? availablePatternCapacity() : patternCapacity();
+    }
+
+    /**
      * 读取绝对槽位上的样板；没有时返回 {@link ItemStack#EMPTY}。
      *
      * <p>这是 GUI 与调试读取用的底层访问器。AE 侧不要用它枚举库存——请使用
      * {@link #executablePatternSlots()}，否则会把不可执行的样板暴露给 AE。</p>
      */
     public ItemStack getPatternStack(int index) {
-        if (index < 0) {
-            return ItemStack.EMPTY;
-        }
-        return patternStacks.getOrDefault(index, ItemStack.EMPTY);
+        return patternStore.get(index);
     }
 
     /**
@@ -1442,23 +911,7 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
      * {@link #mayPlacePattern(int, ItemStack)} 校验。样板固定只保存 1 个。</p>
      */
     public void setPatternStack(int index, ItemStack stack) {
-        if (index < 0) {
-            return;
-        }
-        if (stack == null || stack.isEmpty()) {
-            if (patternStacks.remove(index) != null) {
-                patternStatusesDirty = true;
-                setChanged();
-            }
-            return;
-        }
-        ItemStack copy = stack.copy();
-        copy.setCount(1);
-        ItemStack previous = patternStacks.put(index, copy);
-        if (previous == null || !ItemStack.matches(previous, copy)) {
-            patternStatusesDirty = true;
-            setChanged();
-        }
+        patternStore.set(index, stack);
     }
 
     /** 该绝对槽位当前是否允许放入这份样板。 */
@@ -1472,118 +925,65 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
 
     /** 当前库存中的样板条目数（包含容量缩小后暂时隐藏的条目）。 */
     public int usedPatternCount() {
-        return patternStacks.size();
+        return patternStore.count();
     }
 
     /**
-     * 重建样板可执行性表。
+     * 按需重建样板可执行性表，并在状态变化后让 AE 的样板缓存失效。
      *
-     * <p>触发条件：样板库存变化、结构信息变化、数据包重载（{@link RecipeManager} 实例变化）。
-     * 只做结构性判定，不读取电量/频道，因而不会随每 tick 的运行状态抖动。</p>
+     * <p>触发条件：样板槽变化、结构信息变化、数据包重载（配方表实例变化）。
+     * 具体重建策略（整表/单槽增量）在 {@link MatrixPatternStore} 内。</p>
      */
     private void ensurePatternStatuses() {
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
-        RecipeManager manager = serverLevel.getRecipeManager();
-        if (!patternStatusesDirty && manager == patternStatusesRecipeManager) {
+        if (!patternStore.ensure(serverLevel, formed, structureInfo, patternCapacity(), patternOverloadBoundary())) {
             return;
         }
-        patternStatusesDirty = false;
-        patternStatusesRecipeManager = manager;
-        patternStatuses.clear();
-
-        if (!formed) {
-            finishPatternStatusesRebuild();
-            return;
-        }
-        MatrixStructureInfo info = structureInfo;
-        if (info == null) {
-            // 成型判定成功但详情收集失败：此时无法验证配方条件，按“不可执行”处理，
-            // 既不误导玩家，也不让后续 AE 暴露这些样板。
-            for (Integer slot : patternStacks.keySet()) {
-                patternStatuses.put(slot, MatrixPatternStatus.STRUCTURE_UNAVAILABLE);
-            }
-            finishPatternStatusesRebuild();
-            return;
-        }
-        for (Map.Entry<Integer, ItemStack> entry : patternStacks.entrySet()) {
-            MatrixPatternStatus status;
-            try {
-                status = MatrixPatternEligibility.check(serverLevel, info, entry.getValue());
-            } catch (RuntimeException e) {
-                // 单条样板/配方的异常不应打断整个监控器的 serverTick
-                LOGGER.error("Failed to evaluate matrix pattern at slot {} of {}", entry.getKey(), worldPosition, e);
-                status = MatrixPatternStatus.RECIPE_MISMATCH;
-            }
-            patternStatuses.put(entry.getKey(), status);
-        }
-        finishPatternStatusesRebuild();
-    }
-
-    /**
-     * 样板状态表重建完成后，统一递增版本并通知 AE。
-     *
-     * <p>必须在状态表填完之后再通知，否则 AE 可能在重建中途同步回调
-     * {@code getAvailablePatterns()}，把空表缓存到新版本号上。</p>
-     */
-    private void finishPatternStatusesRebuild() {
+        // 必须在状态表填完之后再通知，否则 AE 可能在重建中途同步回调
+        // getAvailablePatterns()，把空表缓存到新版本号上。
         patternStatusVersion++;
         craftingProvider.invalidate();
-        requestCraftingUpdate();
+        requestCraftingUpdateDeferred();
+        // 可执行性变化会影响信息页的“不可执行样板”列表
+        infoRevision++;
     }
 
     /**
-     * 指定槽位的可执行性；没有样板或结构未成型时返回
-     * {@link MatrixPatternStatus#STRUCTURE_UNAVAILABLE} / {@link MatrixPatternStatus#NOT_PATTERN}。
-     */
-    public MatrixPatternStatus patternStatus(int slot) {
-        ensurePatternStatuses();
-        ItemStack stack = patternStacks.get(slot);
-        if (stack == null || stack.isEmpty()) {
-            return MatrixPatternStatus.NOT_PATTERN;
-        }
-        return patternStatuses.getOrDefault(slot, MatrixPatternStatus.STRUCTURE_UNAVAILABLE);
-    }
-
-    /**
-     * 该槽位的样板能否被当前矩阵执行。
+     * 延后到下一 tick 再让 AE 重读样板列表。
      *
-     * <p>后续 AE 样板供应器在组装 {@code getAvailablePatterns()} 时必须逐槽调用本方法；
-     * 不可执行的样板不能暴露给 AE，否则会导致“能规划、不能执行”的死单。</p>
+     * <p>{@code ICraftingProvider#requestUpdate} 可能同步回调本矩阵的
+     * {@code getAvailablePatterns()}。而本方法通常在“正在构建状态表”或“AE 正在查询样板”
+     * 的调用栈里触发，同步通知会造成重入；延后一 tick 还能把同一 tick 内的多次变化
+     * 合并成一次刷新。</p>
      */
-    public boolean isPatternExecutable(int slot) {
-        if (slot < 0 || slot >= patternCapacity()) {
-            return false;
+    void requestCraftingUpdateDeferred() {
+        if (craftingUpdateScheduled || !(level instanceof ServerLevel)) {
+            return;
         }
-        return patternStatus(slot).executable();
+        craftingUpdateScheduled = true;
+        scheduleTask(1, () -> {
+            craftingUpdateScheduled = false;
+            if (!isRemoved()) {
+                channels.requestCraftingUpdate();
+            }
+        });
     }
 
     /**
      * 当前可以对 AE 暴露的样板槽位。
      *
      * <p>这是 AE 暴露白名单的唯一入口：任何读取矩阵样板的 AE 侧代码都应使用它，
-     * 而不是直接遍历 {@code patternStacks}。</p>
+     * 而不是直接遍历库存，否则会把不可执行的样板暴露给 AE。</p>
+     *
+     * <p>被频道过载的槽位由 {@link MatrixPatternStore} 标记为
+     * {@link MatrixPatternStatus#OVERLOADED}，因此这里只按结构总容量过滤，
+     * 过载的“部分”不会连带影响其它样板。</p>
      */
     public List<Integer> executablePatternSlots() {
         ensurePatternStatuses();
-        int capacity = patternCapacity();
-        List<Integer> slots = new ArrayList<>();
-        for (Integer slot : patternStacks.keySet()) {
-            if (slot == null || slot < 0 || slot >= capacity) {
-                continue;
-            }
-            if (patternStatuses.getOrDefault(slot, MatrixPatternStatus.STRUCTURE_UNAVAILABLE).executable()) {
-                slots.add(slot);
-            }
-        }
-        return slots;
-    }
-
-    /** 可执行性快照（只读），供界面/调试使用。 */
-    public Map<Integer, MatrixPatternStatus> patternStatusesSnapshot() {
-        ensurePatternStatuses();
-        return Map.copyOf(patternStatuses);
+        return patternStore.executableSlots(patternCapacity());
     }
 
     /**
@@ -1592,19 +992,9 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
      * <p>监控器被破坏或结构数据保留期结束时调用，避免样板随方块实体消失而丢失。</p>
      */
     public void dropStoredPatterns() {
-        if (patternStacks.isEmpty()) {
-            return;
-        }
         if (level instanceof ServerLevel serverLevel) {
-            for (ItemStack stack : patternStacks.values()) {
-                if (!stack.isEmpty()) {
-                    Block.popResource(serverLevel, worldPosition, stack.copy());
-                }
-            }
+            patternStore.drop(serverLevel, worldPosition);
         }
-        patternStacks.clear();
-        patternStatusesDirty = true;
-        setChanged();
     }
 
     /** 本次结构实际使用的框架方块状态；仅成型时有值。 */
@@ -1620,6 +1010,7 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
 
     @Override
     public void setRemoved() {
+        MonitorIndex.remove(this);
         onStructureUnloaded();
         resetTransientState();
         super.setRemoved();
@@ -1627,6 +1018,7 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
 
     @Override
     public void onChunkUnloaded() {
+        MonitorIndex.remove(this);
         onStructureUnloaded();
         resetTransientState();
         super.onChunkUnloaded();
@@ -1635,16 +1027,12 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
     /** 方块实体移除/区块卸载时的统一收尾：断开 AE 连接并丢弃未执行的延迟任务。 */
     private void resetTransientState() {
         suppressFormationEffects = false;
-        channelAssignmentScheduled = false;
-        linkedRefreshQueued = false;
-        linkedRefreshScheduled = false;
-        clearChannels();
-        clearFrames();
+        channels.clear();
         scheduledTasks.clear();
         initialRefreshDone = false;
         initialValidationPending = false;
         initialValidationRetryScheduled = false;
-        recoveryToken++;
+        structureRetryScheduled = false;
         dataClearAt = -1L;
     }
 
@@ -1707,18 +1095,7 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
             tag.remove(MatrixStructureInfo.TAG_ROOT);
         }
 
-        ListTag patterns = new ListTag();
-        for (Map.Entry<Integer, ItemStack> entry : patternStacks.entrySet()) {
-            ItemStack stack = entry.getValue();
-            if (stack.isEmpty()) {
-                continue;
-            }
-            CompoundTag patternTag = new CompoundTag();
-            patternTag.putInt(TAG_PATTERN_SLOT, entry.getKey());
-            patternTag.put(TAG_PATTERN_ITEM, stack.save(new CompoundTag()));
-            patterns.add(patternTag);
-        }
-        tag.put(TAG_PATTERNS, patterns);
+        patternStore.save(tag);
     }
 
     /** 从存档或客户端同步 NBT 恢复渲染状态；不触发成型判定。 */
@@ -1764,31 +1141,26 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
             pendingOvervoltageHatch = null;
         }
 
-        // 只有确实携带样板库存的标签才清空/重建；客户端同步包没有该键，不能借此清空
-        // 客户端用于 GUI 显示的样板镜像。
-        if (data.contains(TAG_PATTERNS, Tag.TAG_LIST)) {
-            patternStacks.clear();
-            ListTag patterns = data.getList(TAG_PATTERNS, Tag.TAG_COMPOUND);
-            int count = Math.min(patterns.size(), MAX_SAVED_PATTERNS);
-            for (int i = 0; i < count; i++) {
-                CompoundTag patternTag = patterns.getCompound(i);
-                int slot = patternTag.getInt(TAG_PATTERN_SLOT);
-                if (slot < 0 || !patternTag.contains(TAG_PATTERN_ITEM, Tag.TAG_COMPOUND)) {
-                    continue;
-                }
-                ItemStack stack = ItemStack.of(patternTag.getCompound(TAG_PATTERN_ITEM));
-                if (!stack.isEmpty()) {
-                    stack.setCount(1);
-                    patternStacks.put(slot, stack);
-                }
-            }
-            if (patterns.size() > MAX_SAVED_PATTERNS) {
-                LOGGER.warn(
-                        "Matrix monitor at {} has {} saved patterns, above the supported limit {}; the rest were ignored",
-                        worldPosition, patterns.size(), MAX_SAVED_PATTERNS);
-            }
-            patternStatusesDirty = true;
-        }
+        // 客户端同步包没有库存键，patternStore 只在键存在时重建镜像。
+        patternStore.load(data);
+    }
+
+    @Override
+    public void setChanged() {
+        super.setChanged();
+        // 任何需要存档的状态变化都可能影响信息页；让快照缓存失效
+        infoRevision++;
+    }
+
+    /**
+     * 只让信息页/网络快照失效，不把区块标记为已修改。
+     *
+     * <p>频道链接数这类瞬态状态并不写入 NBT；对它调用 {@link #setChanged()} 会让区块在下次
+     * 自动存档时重新执行 {@link #saveAdditional(CompoundTag)}，把全部样板
+     * （{@code gtai_patterns}）重新序列化一遍，属于纯浪费。</p>
+     */
+    void markInfoDirty() {
+        infoRevision++;
     }
 
     /**

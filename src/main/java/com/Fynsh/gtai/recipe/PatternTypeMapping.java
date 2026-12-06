@@ -1,7 +1,6 @@
 package com.Fynsh.gtai.recipe;
 
 import java.util.Collections;
-import java.util.EnumMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,14 +53,6 @@ public final class PatternTypeMapping {
         return index().byType.get(type);
     }
 
-    /** 某种样板声明了哪些配方类型；未声明的样板返回空列表（不是 {@code null}）。 */
-    public static List<GTRecipeType> typesOf(@Nullable GtaiPatternKind kind) {
-        if (kind == null) {
-            return List.of();
-        }
-        return index().byKind.getOrDefault(kind, List.of());
-    }
-
     private static Index index() {
         Index local = index;
         if (local == null) {
@@ -79,10 +70,8 @@ public final class PatternTypeMapping {
     private static Index build() {
         // GTRecipeType 是注册表单例，用 IdentityHashMap 避免依赖 equals/hashCode 的实现
         Map<GTRecipeType, GtaiPatternKind> byType = new IdentityHashMap<>();
-        Map<GtaiPatternKind, List<GTRecipeType>> byKind = new EnumMap<>(GtaiPatternKind.class);
-
         for (GtaiPatternKind kind : GtaiPatternKind.values()) {
-            List<GTRecipeType> types = List.copyOf(kind.recipeTypes());
+            List<GTRecipeType> types = kind.recipeTypes();
             if (types.isEmpty()) {
                 LOGGER.warn("Pattern {} declares no GT recipe type; it can never be encoded", kind.path());
             }
@@ -93,21 +82,17 @@ public final class PatternTypeMapping {
                             type.registryName, previous.path(), kind.path(), previous.path());
                 }
             }
-            byKind.put(kind, types);
         }
-
-        return new Index(byType, byKind);
+        return new Index(byType);
     }
 
-    /** 一次性构建出来的两张只读表。 */
+    /** 一次性构建出来的只读反查表。 */
     private static final class Index {
 
         private final Map<GTRecipeType, GtaiPatternKind> byType;
-        private final Map<GtaiPatternKind, List<GTRecipeType>> byKind;
 
-        private Index(Map<GTRecipeType, GtaiPatternKind> byType, Map<GtaiPatternKind, List<GTRecipeType>> byKind) {
+        private Index(Map<GTRecipeType, GtaiPatternKind> byType) {
             this.byType = Collections.unmodifiableMap(byType);
-            this.byKind = Collections.unmodifiableMap(byKind);
         }
     }
 }

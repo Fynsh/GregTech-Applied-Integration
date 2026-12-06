@@ -97,12 +97,11 @@ public record MatrixInfoView(
         }
     }
 
-    /** 返回替换运行状态后的副本；用于节流判断。 */
-    public MatrixInfoView withRuntime(MatrixRuntimeView runtime) {
-        return new MatrixInfoView(monitorExtended, family, totalPatternProviders, availablePatternProviders,
-                availablePatternCapacity, usedPatternCount, aeOperational, linkedChannels, requiredChannels,
-                channelNodeCount, framePortCount, speedCores, processingCores, transformers,
-                cleanroom, cleanroomUsable, filterType, filterCount, blockedPatterns, runtime);
+    /** 未成型或没有结构信息时的空快照。 */
+    public static MatrixInfoView empty(@Nullable MatrixFamily family) {
+        return new MatrixInfoView(false, family, 0, 0, 0, 0, false, 0, 0, 0, 0,
+                List.of(), List.of(), List.of(), false, false, MatrixStructureInfo.FilterType.NONE, 0,
+                Map.of(), MatrixRuntimeView.EMPTY);
     }
 
     /** 除运行状态外，结构/AE/频道/库存等字段是否相同。 */

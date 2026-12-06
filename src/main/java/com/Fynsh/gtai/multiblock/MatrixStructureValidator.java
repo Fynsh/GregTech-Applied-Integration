@@ -7,6 +7,7 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -14,7 +15,6 @@ import com.Fynsh.gtai.block.MatrixBlock;
 import com.Fynsh.gtai.block.MatrixBlockKind;
 import com.Fynsh.gtai.block.MatrixBlockRole;
 import com.Fynsh.gtai.block.MatrixFamily;
-import com.Fynsh.gtai.block.MatrixShellLevel;
 
 /**
  * 矩阵多方块成型判定。
@@ -35,11 +35,6 @@ public final class MatrixStructureValidator {
     private MatrixStructureValidator() {
     }
 
-    /** 兼容原有 boolean 入口。 */
-    public static boolean validate(MatrixMultiblockDefinition definition, Level level, MatrixStructureBounds bounds) {
-        return match(definition, level, bounds) != null;
-    }
-
     /**
      * 执行完整判定；成功时返回结构边界、框架外观、能源仓位置与唯一监控器位置，失败返回 {@code null}。
      */
@@ -57,36 +52,54 @@ public final class MatrixStructureValidator {
         }
 
         Tracker tracker = new Tracker(definition, bounds, level);
+        // 复用同一个可变坐标，避免为每个格子分配 BlockPos
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        // 区块是否加载只取决于 (x, z)：逐格调用 isLoaded 在 16³ 结构上就是 4096 次查询，
+        // 这里按区块缓存，一次扫描最多只剩数十次查询。
+        final ServerLevel serverLevel = level instanceof ServerLevel server ? server : null;
+        int cachedChunkX = Integer.MIN_VALUE;
+        int cachedChunkZ = Integer.MIN_VALUE;
+        boolean cachedChunkLoaded = true;
 
         for (int x = bounds.min().getX(); x <= bounds.max().getX(); x++) {
             for (int y = bounds.min().getY(); y <= bounds.max().getY(); y++) {
                 for (int z = bounds.min().getZ(); z <= bounds.max().getZ(); z++) {
-                    BlockPos pos = new BlockPos(x, y, z);
+                    BlockPos pos = cursor.set(x, y, z);
+                    // 未加载区块一律视为不匹配，绝不通过读方块触发区块加载
+                    if (serverLevel != null) {
+                        int chunkX = x >> 4;
+                        int chunkZ = z >> 4;
+                        if (chunkX != cachedChunkX || chunkZ != cachedChunkZ) {
+                            cachedChunkX = chunkX;
+                            cachedChunkZ = chunkZ;
+                            cachedChunkLoaded = serverLevel.isLoaded(pos);
+                        }
+                        if (!cachedChunkLoaded) {
+                            return null;
+                        }
+                    }
                     BlockState state = level.getBlockState(pos);
 
                     boolean energyHatch = MatrixEnergyHatch.isEnergyHatch(state);
                     MatrixBlockKind kind = state.getBlock() instanceof MatrixBlock block ? block.kind() : null;
 
-                    int boundary = bounds.boundaryCount(pos);
-                    boolean accepted;
-                    if (boundary == 3) {
-                        accepted = tracker.shellVertex(kind, energyHatch);
-                    } else if (boundary == 2) {
-                        accepted = tracker.shellEdge(kind, energyHatch);
-                    } else if (boundary == 1) {
-                        accepted = tracker.shellFace(kind, energyHatch);
-                    } else {
-                        accepted = tracker.interior(pos, kind, energyHatch);
-                    }
+                    MatrixStructureBounds.ShellPart part = bounds.shellPart(pos);
+                    boolean accepted = switch (part) {
+                        case VERTEX -> tracker.shellVertex(kind, energyHatch);
+                        case EDGE -> tracker.shellEdge(kind, energyHatch);
+                        case FACE -> tracker.shellFace(kind, energyHatch);
+                        case INTERIOR -> tracker.interior(pos, kind, energyHatch);
+                    };
 
                     if (!accepted) {
                         return null;
                     }
 
+
                     if (kind != null && kind.role() == MatrixBlockRole.FRAME) {
                         tracker.recordFrame(state);
                     }
-                    tracker.recordPlacement(pos, boundary, kind, energyHatch);
+                    tracker.recordPlacement(pos, part, kind, energyHatch);
                 }
             }
         }
@@ -101,8 +114,6 @@ public final class MatrixStructureValidator {
         private final MatrixStructureBounds bounds;
         private final Level level;
         private MatrixFamily frameFamily;
-        private MatrixShellLevel frameLevel;
-        private MatrixShellLevel glassLevel;
         private BlockState frameState;
         private final List<BlockPos> energyHatches = new ArrayList<>();
         private final List<BlockPos> shellPositions = new ArrayList<>();
@@ -153,15 +164,11 @@ public final class MatrixStructureValidator {
             }
             return switch (kind.role()) {
                 case EMPTY_CORE -> true;
-                case PATTERN_CORE -> matchesShell(kind);
-                case SPEED_CORE -> matchesShell(kind);
+                // 样板供应器与速度核心已去族，任何族的外壳都能使用
+                case PATTERN_CORE, SPEED_CORE -> true;
                 case PROCESSING_CORE -> kind.process() != null && definition.acceptsProcess(kind.process());
                 case MONITOR -> {
-                    // 与样板核心/速度核心一致：监控器核心的种类必须与外壳相同，
-                    // 否则“材料监控器 + 组装外壳”也会被判定成型。
-                    if (!matchesShell(kind)) {
-                        yield false;
-                    }
+                    // 监控器不带族：族由外壳决定，监控器只提供等级，任何族的成型结构都能使用。
                     monitors++;
                     // 结构只允许一个监控器；这里记录位置供成型信息写入使用
                     monitorPos = pos.immutable();
@@ -177,35 +184,19 @@ public final class MatrixStructureValidator {
         }
 
         private boolean acceptFrame(MatrixBlockKind kind) {
-            if (kind.family() == null || kind.level() == null) {
+            if (kind.family() == null) {
                 return false;
             }
             if (frameFamily == null) {
                 frameFamily = kind.family();
-                frameLevel = kind.level();
                 return true;
             }
-            return frameFamily == kind.family() && frameLevel == kind.level();
+            return frameFamily == kind.family();
         }
 
+        /** 玻璃只表达外观（普通/超净），没有族与等级需要匹配。 */
         private boolean acceptGlass(MatrixBlockKind kind) {
-            if (kind.level() == null) {
-                return false;
-            }
-            if (glassLevel == null) {
-                glassLevel = kind.level();
-                return true;
-            }
-            return glassLevel == kind.level();
-        }
-
-        private boolean matchesShell(MatrixBlockKind kind) {
-            if (frameFamily == null || kind.family() != frameFamily) {
-                return false;
-            }
-            // 方块表目前没有给样板核心/速度核心提供等级变体，因此它们的 level 为空；
-            // 这种情况下只校验类型。若后续补充了等级变体，level 非空时严格校验等级。
-            return kind.level() == null || kind.level() == frameLevel;
+            return kind.level() == null;
         }
 
         private void recordFrame(BlockState state) {
@@ -225,10 +216,10 @@ public final class MatrixStructureValidator {
          * 外壳位置用于后续邻居更新，角色位置用于信息收集、爆炸检查和框架绑定。
          * 这样后续逻辑不再需要重新做整结构扫描。</p>
          */
-        private void recordPlacement(BlockPos pos, int boundary, @Nullable MatrixBlockKind kind,
-                boolean energyHatch) {
+        private void recordPlacement(BlockPos pos, MatrixStructureBounds.ShellPart part,
+                @Nullable MatrixBlockKind kind, boolean energyHatch) {
             BlockPos immutable = pos.immutable();
-            if (boundary > 0) {
+            if (part != MatrixStructureBounds.ShellPart.INTERIOR) {
                 shellPositions.add(immutable);
             }
             if (kind != null) {
@@ -249,15 +240,11 @@ public final class MatrixStructureValidator {
             if (hatchTier < MatrixVoltageTier.HV) {
                 return null;
             }
-            if (frameFamily == null || frameLevel == null || frameState == null) {
+            if (frameFamily == null || frameState == null) {
                 return null;
             }
             // 结构类型由框架决定，必须与注册的定义一致
             if (definition.family() != frameFamily) {
-                return null;
-            }
-            // 玻璃可以不存在；存在时必须与框架同等级
-            if (glassLevel != null && glassLevel != frameLevel) {
                 return null;
             }
             MatrixStructureLayout layout = new MatrixStructureLayout(bounds, rolePositions, shellPositions,

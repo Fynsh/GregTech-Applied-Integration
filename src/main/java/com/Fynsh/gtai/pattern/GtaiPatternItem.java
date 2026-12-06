@@ -2,7 +2,6 @@ package com.Fynsh.gtai.pattern;
 
 import org.jetbrains.annotations.Nullable;
 
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -74,9 +73,4 @@ public class GtaiPatternItem extends ProcessingPatternItem {
         return encoded;
     }
 
-    /** NBT 里的配方来源，仅用于日志／调试。 */
-    @Nullable
-    public static CompoundTag recipeTag(ItemStack stack) {
-        return stack.getTag();
-    }
 }

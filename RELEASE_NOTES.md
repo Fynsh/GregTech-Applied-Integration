@@ -1,32 +1,40 @@
-# v0.1.0-beta — Matrix Recipe Executor
+# beta1.0.0 — Survival Recipes, 129 Blocks, License Split
 
-This is the first **beta** of GregTech - Applied Integration. The core goal is reached: place an encoded pattern into a matrix, request it from AE2, and the matrix runs the corresponding GT recipe with processing cores, overclocking, speed cores, energy and output buffering.
+This is the first **beta 1.0.0** of GregTech - Applied Integration. The core loop is
+complete: encode a GT recipe with JEI, insert the pattern into a matrix, request it
+from AE2, and the matrix runs the GT recipe with processing cores, overclocking,
+speed cores, energy and output buffering.
 
-> **Beta / Survival warning**
+> **Beta warning**
 >
-> - **Survival is not playable yet.** The 199 matrix blocks and 4 encoded pattern items have **no crafting recipes**; they can only be obtained in creative mode or via commands.
-> - The executor, AE2 provider, overclock, power-loss, AE-disconnect, structure-break and reload paths have only had smoke testing, not a full regression.
+> - Survival recipes are implemented, but the full regression (AE ordering,
+>   overclocking, power loss, AE disconnect, structure break, reload) is not finished.
 > - Do not use this build in a long-term survival world.
 
 ## Highlights
 
-- **199 matrix blocks** with datagen-equivalent assets, blockstates, models, loot tables, lang and pickaxe tags.
-- Four matrix families: Assembly, Circuit Assembly, Material, Fluid Material.
-- Structure scanning/validation: frame/glass/energy hatch/monitor/core/transformer/cleanroom rules, formation explosions.
-- AE2 integration: frame ports, channel accounting, actual-linked-channel overload, monitor-driven `ICraftingProvider`.
-- Pattern storage GUI (9×4, scrolling, family lock, JEI drag-in) and information page.
-- Four custom encoded processing patterns (assembly, circuit assembly, material, fluid material) generated from JEI.
-- Recipe executor:
-  - strict pattern-output whitelist (input matching intentionally skipped because JEI drops non-consumed items);
-  - highest-voltage available processing core first, GT standard overclock (4× EU/t, 0.5× duration per tier);
-  - max 16 parallel per voltage tier, shared across processing types, excess cores shown as unavailable;
-  - speed cores bound to the selected core voltage, 25% duration reduction per equivalent, max 2 per task;
-  - power loss: default reset progress and keep inputs; configurable to consume inputs;
-  - structure break: stop immediately and void task inputs, keep buffered outputs;
-  - AE disconnect: keep running, buffer outputs, auto-import on reconnect; item overflow drops, fluid overflow is voided;
-  - runtime state and output buffer persisted in NBT;
-  - information page runtime section (tasks, EU/t, energy, buffer, parallel, speed-core occupancy, overclock).
-- Protocol version 6; client and server must both use this build.
+- **129 matrix blocks** (down from 199):
+  - 2 family-less frames + 8 family frames + 2 glass
+  - 2 family-less pattern provider cores
+  - 12 family-less speed cores
+  - 84 processing cores, 8 monitors, 6 transformers, 5 utility blocks
+- **Two new items:** `integration_component` and `extension_upgrade`.
+- **134 survival recipes** registered through GTCEu's `IGTAddon` runtime hook:
+  - one central component from AE2 processors/cores/fluix;
+  - frames, cleanroom frames, glass, cleanroom glass;
+  - 1:1 paint-ball dyeing into the four families;
+  - pattern providers, speed cores, transformers;
+  - seven processing-core types × six voltage tiers (forming yields 6, cutting 3);
+  - four monitor tiers (HV stainless steel, EV titanium, IV tungsten steel, LuV HSS-S);
+  - four extended monitors via `ae2:view_cell`;
+  - 49 extended cores via the extension upgrade;
+  - active transformer, cleanroom, both filter casings.
+- **License split:**
+  - code and the rest of the assets: MIT;
+  - item textures derived from Applied Energistics 2: CC BY-NC-SA 3.0;
+  - empty core / family-less frame assets derived from ExtendedAE: LGPL-3.0.
+  - License texts and notices are shipped in `LICENSES/` and inside the jar
+    (`META-INF/licenses/`, `META-INF/THIRD_PARTY_NOTICES.md`).
 
 ## Requirements
 
@@ -37,17 +45,16 @@ This is the first **beta** of GregTech - Applied Integration. The core goal is r
 - GuideME
 - JEI 15.20.0.x (for pattern encoding)
 
-## Getting started (creative/testing)
+## Verification
 
-1. Install the dependencies and this jar.
-2. In creative mode, build a matrix from the `gtai` creative tab.
-3. Right-click a frame/glass to open the pattern page; insert encoded patterns.
-4. Connect the frame to AE2, request the craft from an AE2 crafting terminal.
-5. `/gtai matrix status <pos>` and `/gtai matrix start <pos> <slot>` are available for debugging (OP level 2).
+- `gradlew build` passes; artifact: `build/libs/gtai-beta1.0.0.jar`.
+- Dev server starts and logs `registered 134 recipes` with no empty-ingredient or
+  missing-tag errors.
 
 ## Known limitations
 
-- No survival recipes for matrix blocks or patterns (creative/commands only).
-- Pattern outputs are used as-is; GT chance byproducts are not additionally generated.
-- Standard GT overclock is fixed (4× EU/t, 0.5× duration per tier); not configurable yet.
-- No full regression test; report issues on GitHub.
+- No full in-game regression yet.
+- All assembler recipes currently use a flat `EUt(30)` / `duration(200)` baseline.
+- GT chance byproducts are not generated.
+- The compiled jar is **non-commercial** because of the AE2-derived item textures
+  (CC BY-NC-SA 3.0).

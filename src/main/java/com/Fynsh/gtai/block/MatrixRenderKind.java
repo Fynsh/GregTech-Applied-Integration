@@ -26,5 +26,20 @@ public enum MatrixRenderKind {
     CUTOUT,
 
     /** 底图带透明孔洞（玻璃）：cutout 渲染层，且不遮挡相邻面。 */
-    CUTOUT_WINDOW
+    CUTOUT_WINDOW;
+
+    /**
+     * 按方块角色推导渲染类型。
+     *
+     * <p>规则只有三条：玻璃是带孔洞的窗格；纯机械方块（超净间/过滤器/有源变压器/空核心）
+     * 没有覆盖层；其余带类型/等级/电压覆盖版的方块都用 cutout。渲染层判定集中在这里，
+     * 方块表就不必逐个声明。</p>
+     */
+    public static MatrixRenderKind forRole(MatrixBlockRole role) {
+        return switch (role) {
+            case GLASS -> CUTOUT_WINDOW;
+            case CLEANROOM, FILTER, STERILE_FILTER, ACTIVE_TRANSFORMER, EMPTY_CORE -> OPAQUE;
+            default -> CUTOUT;
+        };
+    }
 }

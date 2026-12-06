@@ -4,7 +4,7 @@ import java.util.Locale;
 
 import org.jetbrains.annotations.Nullable;
 
-import com.Fynsh.gtai.block.MatrixShellLevel;
+import com.Fynsh.gtai.block.MatrixLevel;
 import com.Fynsh.gtai.block.MatrixVoltage;
 
 /**
@@ -15,7 +15,7 @@ import com.Fynsh.gtai.block.MatrixVoltage;
  * 单调等级，用于比较能源仓、核心和变压器的等级。</p>
  *
  * <p>矩阵等级到最高可用电压的映射按任务要求固定为：
- * 基础=HV、高级=EV、精英=IV、终极=LuV。</p>
+ * 基础=HV、高级=EV、精英=IV、终极=LuV。等级由监控器核心携带，外壳不再带等级。</p>
  */
 public final class MatrixVoltageTier {
 
@@ -71,8 +71,8 @@ public final class MatrixVoltageTier {
         return MatrixVoltage.values()[tier - LV];
     }
 
-    /** 矩阵结构自身等级对应的最高可用电压等级。 */
-    public static int of(@Nullable MatrixShellLevel level) {
+    /** 监控器等级对应的最高可用电压等级。 */
+    public static int of(@Nullable MatrixLevel level) {
         if (level == null) {
             return -1;
         }
@@ -91,17 +91,17 @@ public final class MatrixVoltageTier {
      * （这种结构不允许成型）。</p>
      */
     @Nullable
-    public static MatrixShellLevel shellLevel(int tier) {
+    public static MatrixLevel matrixLevel(int tier) {
         if (tier < HV) {
             return null;
         }
         if (tier >= LUV) {
-            return MatrixShellLevel.ULTIMATE;
+            return MatrixLevel.ULTIMATE;
         }
         return switch (tier) {
-            case HV -> MatrixShellLevel.BASIC;
-            case EV -> MatrixShellLevel.ADVANCED;
-            case IV -> MatrixShellLevel.ELITE;
+            case HV -> MatrixLevel.BASIC;
+            case EV -> MatrixLevel.ADVANCED;
+            case IV -> MatrixLevel.ELITE;
             default -> null;
         };
     }
