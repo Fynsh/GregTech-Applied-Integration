@@ -1,6 +1,6 @@
 # GregTech - Applied Integration
 
-把 **GregTech CEu Modern（GTCEu）** 的配方体系接入 **Applied Energistics 2（AE2）** 的 Forge 1.20.1 附属模组。
+把 **GregTech CEu Modern（GTCEu）** 的配方体系接入 **Applied Energistics 2（AE2）** 的 Forge 1.20.1 附属模组，全程由DeepSeek Harness开发，使用DeepSeek-V4.1-Flash模型。
 
 玩家用矩阵多方块接收 AE2 样板，按样板对应的 GT 配方执行，再把产物送回 ME 网络；矩阵等级、处理核心、速度核心、超频、断电与离线产物都由监控器统一管理。
 
