@@ -23,8 +23,17 @@ public final class GtaiNetwork {
      * <p>v9：监控器去掉族属性，方块注册名再次调整；同样是为了阻止新旧构建互联。</p>
      *
      * <p>v10：样板供应器/速度核心去族、新增通用框架与两个物品，方块总数变为 129。</p>
+     *
+     * <p>v11：产物改为“确定性契约”（普通样板只声明确定产物，概率副产物走保底批次样板），
+     * {@code MatrixPatternStatus} 新增 {@link com.Fynsh.gtai.pattern.MatrixPatternStatus#PATTERN_OUTDATED}，
+     * 编码包结构也改为“输入 + 保底目标”（产物由服务端推导）。</p>
+     *
+     * <p>v12：新增“切换保底目标”包（终端右下角图标），去掉 Shift 编码方式。</p>
+     *
+     * <p>v13：改为 AE 自带“切换主副产物”按钮触发覆写；删除切换图标与对应网络包，
+     * 编码包只上传输入。</p>
      */
-    private static final String PROTOCOL_VERSION = "10";
+    private static final String PROTOCOL_VERSION = "13";
 
     private static final SimpleChannel CHANNEL = NetworkRegistry.ChannelBuilder
             .named(GTAIMod.id("main"))

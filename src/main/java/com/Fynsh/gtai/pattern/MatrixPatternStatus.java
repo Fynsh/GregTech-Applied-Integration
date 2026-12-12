@@ -49,7 +49,15 @@ public enum MatrixPatternStatus {
      * <p>只会出现在“超出可用容量”的槽位上：补足频道后自动恢复可执行，不需要重新编码。
      * 与其它状态的区别是这个原因与配方、结构都无关，只和 AE 当前分配到的频道数有关。</p>
      */
-    OVERLOADED("overload", false);
+    OVERLOADED("overload", false),
+
+    /**
+     * 样板声明的产物与配方当前的确定性契约不一致，需要重新编码。
+     *
+     * <p>典型来源：旧版本编码、把概率副产物当成必得的样板，或手工改过 NBT 的样板。
+     * 这类样板对 AE 来说会“等不到产物”，因此不允许暴露给 AE。</p>
+     */
+    PATTERN_OUTDATED("outdated", false);
 
     private final String id;
     private final boolean executable;

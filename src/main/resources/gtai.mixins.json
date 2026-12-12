@@ -4,7 +4,9 @@
   "package": "com.Fynsh.gtai.mixin",
   "plugin": "com.Fynsh.gtai.mixin.GtaiMixinPlugin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": [],
+  "mixins": [
+    "PatternEncodingTermMenuMixin"
+  ],
   "client": [
     "EncodePatternTransferHandlerMixin"
   ],

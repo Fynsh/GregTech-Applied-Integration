@@ -23,8 +23,10 @@ import com.Fynsh.gtai.pattern.PatternEncoder;
 /**
  * 客户端在 JEI 中点击“编写样板”且命中映射后，发给服务端的原子编码请求。
  *
- * <p>真正的消费与生成全部在服务端 {@link PatternEncoder} 里完成，客户端只负责收集
- * JEI 配方页上的原料／产物快照。</p>
+ * <p>只上传“配方来源 + 输入”：<b>产物由服务端从实际配方推导</b>，
+ * 客户端无法通过伪造包声明额外产物。</p>
+ *
+ * <p>真正的消费与生成全部在服务端 {@link PatternEncoder} 里完成。</p>
  */
 public class EncodePatternPacket {
 
@@ -32,21 +34,18 @@ public class EncodePatternPacket {
     private static final String TAG_RECIPE_TYPE = "type";
     private static final String TAG_RECIPE = "recipe";
     private static final String TAG_INPUTS = "in";
-    private static final String TAG_OUTPUTS = "out";
 
     private final GtaiPatternKind kind;
     private final ResourceLocation recipeType;
     private final ResourceLocation recipeId;
     private final List<GenericStack> inputs;
-    private final List<GenericStack> outputs;
 
     public EncodePatternPacket(GtaiPatternKind kind, ResourceLocation recipeType, ResourceLocation recipeId,
-            List<GenericStack> inputs, List<GenericStack> outputs) {
+            List<GenericStack> inputs) {
         this.kind = kind;
         this.recipeType = recipeType;
         this.recipeId = recipeId;
         this.inputs = List.copyOf(inputs);
-        this.outputs = List.copyOf(outputs);
     }
 
     public EncodePatternPacket(FriendlyByteBuf buf) {
@@ -56,7 +55,6 @@ public class EncodePatternPacket {
             this.recipeType = null;
             this.recipeId = null;
             this.inputs = List.of();
-            this.outputs = List.of();
             return;
         }
 
@@ -70,7 +68,6 @@ public class EncodePatternPacket {
         this.recipeType = ResourceLocation.tryParse(tag.getString(TAG_RECIPE_TYPE));
         this.recipeId = ResourceLocation.tryParse(tag.getString(TAG_RECIPE));
         this.inputs = readStacks(tag, TAG_INPUTS);
-        this.outputs = readStacks(tag, TAG_OUTPUTS);
     }
 
     public void encode(FriendlyByteBuf buf) {
@@ -79,7 +76,6 @@ public class EncodePatternPacket {
         tag.putString(TAG_RECIPE_TYPE, recipeType.toString());
         tag.putString(TAG_RECIPE, recipeId.toString());
         tag.put(TAG_INPUTS, writeStacks(inputs));
-        tag.put(TAG_OUTPUTS, writeStacks(outputs));
         buf.writeNbt(tag);
     }
 
@@ -91,7 +87,7 @@ public class EncodePatternPacket {
                 return;
             }
             if (player.containerMenu instanceof PatternEncodingTermMenu menu) {
-                PatternEncoder.encode(menu, kind, recipeType, recipeId, inputs, outputs);
+                PatternEncoder.encode(menu, kind, recipeType, recipeId, inputs);
             }
         });
         ctx.setPacketHandled(true);
@@ -120,7 +116,10 @@ public class EncodePatternPacket {
     }
 
     @Nullable
-    private static GenericStack readStack(CompoundTag tag) {
+    private static GenericStack readStack(@Nullable CompoundTag tag) {
+        if (tag == null || tag.isEmpty()) {
+            return null;
+        }
         try {
             return GenericStack.readTag(tag);
         } catch (RuntimeException e) {

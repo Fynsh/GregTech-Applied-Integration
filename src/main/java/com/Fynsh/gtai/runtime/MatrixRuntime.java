@@ -34,6 +34,7 @@ import com.Fynsh.gtai.config.GtaiConfig;
 import com.Fynsh.gtai.multiblock.MatrixRuntimeView;
 import com.Fynsh.gtai.multiblock.MatrixStructureInfo;
 import com.Fynsh.gtai.multiblock.MatrixVoltageTier;
+import com.Fynsh.gtai.pattern.MatrixChanceOutputs;
 
 /**
  * 矩阵配方执行器的运行时状态。
@@ -103,7 +104,10 @@ public final class MatrixRuntime {
 
         int freeSpeed = Math.max(0, totalSpeed(coreVoltage) - usedSpeed(coreVoltage));
         int assigned = Math.min(GtaiConfig.maxSpeedCoresPerTask(), freeSpeed);
-        int duration = plan.durationFor(coreVoltage, assigned);
+        // 保底批次按 N 次配方计时；EU/t 与单次相同，总能耗自然变成 N 倍。
+        int runs = Math.max(1, plan.batchRuns());
+        int durationPerRun = plan.durationFor(coreVoltage, assigned);
+        int duration = (int) Math.min(Integer.MAX_VALUE, (long) durationPerRun * runs);
         long euPerTick = plan.euFor(coreVoltage);
         int ocLevel = plan.overclockLevel(coreVoltage);
 
@@ -114,12 +118,8 @@ public final class MatrixRuntime {
             return false;
         }
 
-        List<GenericStack> outputs = new ArrayList<>();
-        for (GenericStack output : plan.outputs()) {
-            if (output != null && output.amount() > 0) {
-                outputs.add(output);
-            }
-        }
+        // 产物按 GT 实际配方结算（含概率副产物），而不是照抄样板声明的产物。
+        List<GenericStack> outputs = rollOutputs(plan, coreVoltage);
 
         tasks.add(new MatrixTask(nextTaskId++, plan.slot(), plan.recipeId(), plan.process(), coreVoltage,
                 ocLevel, assigned, duration, euPerTick, outputs));
@@ -152,6 +152,44 @@ public final class MatrixRuntime {
             return true;
         }
         return capacity <= 0L || euPerTick <= capacity;
+    }
+
+    /**
+     * 结算本次任务的实际产物。
+     *
+     * <p>产物以 GT 实际配方为准：主产物与概率副产物都在任务成立时按配方自身的
+     * {@code chanceLogic} 与概率加成摇出（见 {@link MatrixChanceOutputs}），
+     * 不再直接照抄样板声明的产物。保底批次会跑 N 次并把目标副产物补到至少 1 个。</p>
+     *
+     * <p>结果随任务写入 NBT，读档后不会重新摇一次，因此玩家看到的“中奖/未中奖”结果是稳定的。</p>
+     *
+     * <p>只有结算过程本身抛异常（例如配方数据损坏）时才回退到样板声明的产物，
+     * 避免因为一次异常让已经扣除输入的任务彻底没有产出。</p>
+     */
+    private List<GenericStack> rollOutputs(MatrixPatternPlan plan, MatrixVoltage coreVoltage) {
+        int runs = Math.max(1, plan.batchRuns());
+        try {
+            if (runs > 1 && plan.batchTarget() != null) {
+                return MatrixChanceOutputs.rollBatch(plan.recipe(), MatrixVoltageTier.of(coreVoltage), runs,
+                        plan.batchTarget());
+            }
+            return MatrixChanceOutputs.roll(plan.recipe(), MatrixVoltageTier.of(coreVoltage));
+        } catch (RuntimeException e) {
+            LOGGER.warn("Failed to roll GT recipe outputs for {}, falling back to the pattern outputs",
+                    plan.recipeId(), e);
+            return declaredOutputs(plan);
+        }
+    }
+
+    /** 样板自身声明的产物快照；只在产物结算失败时作为兜底。 */
+    private static List<GenericStack> declaredOutputs(MatrixPatternPlan plan) {
+        List<GenericStack> outputs = new ArrayList<>();
+        for (GenericStack output : plan.outputs()) {
+            if (output != null && output.amount() > 0) {
+                outputs.add(output);
+            }
+        }
+        return outputs;
     }
 
     /**

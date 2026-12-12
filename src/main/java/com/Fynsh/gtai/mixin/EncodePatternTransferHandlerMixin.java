@@ -17,6 +17,7 @@ import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import appeng.api.stacks.GenericStack;
 import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.menu.me.items.PatternEncodingTermMenu;
+import appeng.parts.encoding.EncodingMode;
 
 import com.Fynsh.gtai.integration.jei.JeiEncodeSupport;
 import com.Fynsh.gtai.network.EncodePatternPacket;
@@ -31,6 +32,10 @@ import com.Fynsh.gtai.recipe.PatternTypeMapping;
  * 负责样板编码终端里的“编写样板”点击。这里只在 <b>真正执行转移</b>（{@code doTransfer}）、
  * 配方确实是格雷配方且命中映射时介入：把“立即编码并得到指定样板”的请求发给服务端，
  * 然后返回 {@code null} 表示成功（关闭配方页由 JEI／AE2 原逻辑负责）。</p>
+ *
+ * <p><b>概率副产物</b>：第一样板直接包含原配方主产物与全部副产物，不添加 tooltip；
+ * 之后玩家按 AE 自带的“切换主副产物”按钮时，由 {@link PatternEncodingTermMenuMixin}
+ * 负责保底计算与覆写。</p>
  *
  * <p>其余所有情况（未命中映射、输出槽被占、没有空白样板、超出样板容量等）都不取消原方法，
  * AE2 原有行为保持不变。</p>
@@ -66,16 +71,15 @@ public abstract class EncodePatternTransferHandlerMixin {
         }
 
         List<GenericStack> inputs = JeiEncodeSupport.collectInputs(slotsView);
-        List<GenericStack> outputs = JeiEncodeSupport.collectOutputs(slotsView);
         if (inputs.isEmpty() || inputs.size() > AEProcessingPattern.MAX_INPUT_SLOTS) {
             return;
         }
-        if (outputs.isEmpty() || outputs.size() > AEProcessingPattern.MAX_OUTPUT_SLOTS) {
-            return;
-        }
+
+        // 与 AE 自带处理样板编码一致：切到处理模式，服务端产物槽才会就绪
+        menu.setMode(EncodingMode.PROCESSING);
 
         GtaiNetwork.sendToServer(new EncodePatternPacket(kind, recipe.getType().registryName, recipe.getId(),
-                inputs, outputs));
+                inputs));
 
         // 视为编码成功：JEI 会关闭配方页，返回终端界面由原逻辑完成
         cir.setReturnValue(null);

@@ -60,17 +60,6 @@ public final class JeiEncodeSupport {
         return merged;
     }
 
-    /** 收集 JEI 配方页的产物快照。 */
-    public static List<GenericStack> collectOutputs(IRecipeSlotsView slotsView) {
-        List<GenericStack> result = new ArrayList<>();
-        for (GenericStack stack : GenericEntryStackHelper.ofOutputs(slotsView)) {
-            if (stack != null) {
-                result.add(stack);
-            }
-        }
-        return result;
-    }
-
     private static void merge(List<GenericStack> merged, GenericStack stack) {
         for (int i = 0; i < merged.size(); i++) {
             GenericStack existing = merged.get(i);

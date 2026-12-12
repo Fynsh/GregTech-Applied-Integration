@@ -21,6 +21,7 @@ import com.Fynsh.gtai.block.MatrixVoltage;
 import com.Fynsh.gtai.config.GtaiConfig;
 import com.Fynsh.gtai.multiblock.MatrixStructureInfo;
 import com.Fynsh.gtai.multiblock.MatrixVoltageTier;
+import com.Fynsh.gtai.pattern.GtaiPatternData;
 import com.Fynsh.gtai.pattern.MatrixPatternEligibility;
 import com.Fynsh.gtai.pattern.MatrixPatternStatus;
 import com.Fynsh.gtai.recipe.GtRecipeLookup;
@@ -44,6 +45,8 @@ import com.Fynsh.gtai.recipe.MatrixProcessMap;
  * @param expectedInputs 样板自身声明的输入快照
  * @param outputs       样板自身声明的产物快照
  * @param status        可执行性状态
+ * @param batchRuns     保底批次次数；普通样板为 1
+ * @param batchTarget   保底目标副产物；普通样板为 {@code null}
  */
 public record MatrixPatternPlan(
         int slot,
@@ -56,13 +59,23 @@ public record MatrixPatternPlan(
         long euPerTick,
         GenericStack[] expectedInputs,
         GenericStack[] outputs,
-        MatrixPatternStatus status) {
+        MatrixPatternStatus status,
+        int batchRuns,
+        @Nullable GenericStack batchTarget) {
 
     public MatrixPatternPlan {
         patternStack = patternStack == null ? ItemStack.EMPTY : patternStack.copy();
         expectedInputs = expectedInputs == null ? new GenericStack[0] : expectedInputs.clone();
         outputs = outputs == null ? new GenericStack[0] : outputs.clone();
         status = Objects.requireNonNull(status, "status");
+        batchRuns = Math.max(1, batchRuns);
+        if (batchRuns <= 1) {
+            batchTarget = null;
+        }
+    }
+
+    public boolean batch() {
+        return batchRuns > 1 && batchTarget != null;
     }
 
     public boolean executable() {
@@ -112,9 +125,11 @@ public record MatrixPatternPlan(
     public static MatrixPatternPlan create(Level level, @Nullable MatrixStructureInfo info, int slot,
             ItemStack stack) {
         MatrixPatternStatus status = MatrixPatternEligibility.check(level, info, stack);
+        GenericStack batchTarget = status.executable() ? GtaiPatternData.batchTarget(stack) : null;
+        int batchRuns = batchTarget == null ? 1 : GtaiPatternData.batchRuns(stack);
         if (stack == null || stack.isEmpty() || !status.executable()) {
             return new MatrixPatternPlan(slot, stack, null, null, null, 0, 0, 0L,
-                    new GenericStack[0], new GenericStack[0], status);
+                    new GenericStack[0], new GenericStack[0], status, 1, null);
         }
 
         IPatternDetails details = null;
@@ -125,7 +140,7 @@ public record MatrixPatternPlan(
         }
         if (details == null) {
             return new MatrixPatternPlan(slot, stack, null, null, null, 0, 0, 0L,
-                    new GenericStack[0], new GenericStack[0], MatrixPatternStatus.RECIPE_MISSING);
+                    new GenericStack[0], new GenericStack[0], MatrixPatternStatus.RECIPE_MISSING, 1, null);
         }
 
         GTRecipe recipe = null;
@@ -136,7 +151,7 @@ public record MatrixPatternPlan(
         }
         if (recipe == null) {
             return new MatrixPatternPlan(slot, stack, details, null, null, 0, 0, 0L,
-                    new GenericStack[0], details.getOutputs(), MatrixPatternStatus.RECIPE_MISSING);
+                    new GenericStack[0], details.getOutputs(), MatrixPatternStatus.RECIPE_MISSING, 1, null);
         }
 
         MatrixProcess process = MatrixProcessMap.of(recipe.getType());
@@ -162,7 +177,7 @@ public record MatrixPatternPlan(
         GenericStack[] outputs = details.getOutputs() == null ? new GenericStack[0] : details.getOutputs();
 
         return new MatrixPatternPlan(slot, stack, details, recipe, process, recipeTier,
-                Math.max(1, recipe.duration), euPerTick, expectedInputs, outputs, status);
+                Math.max(1, recipe.duration), euPerTick, expectedInputs, outputs, status, batchRuns, batchTarget);
     }
 
     /** 配方 id，用于任务/信息页显示；没有配方时返回空串。 */

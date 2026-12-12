@@ -4,111 +4,69 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraftforge.fluids.FluidStack;
+import org.jetbrains.annotations.Nullable;
 
-import appeng.api.stacks.AEFluidKey;
-import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 
-import com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability;
-import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
-import com.gregtechceu.gtceu.api.recipe.content.Content;
-import com.gregtechceu.gtceu.api.recipe.ingredient.FluidIngredient;
-import com.gregtechceu.gtceu.api.recipe.ingredient.IntProviderIngredient;
-import com.gregtechceu.gtceu.api.recipe.ingredient.SizedIngredient;
 
 /**
- * 样板产物与格雷配方产物的严格匹配。
+ * 样板产物与“当前应声明产物”的严格比对。
  *
- * <p><b>输入侧刻意不校验。</b>JEI 编码样板时会去掉配方中“不消耗”的物品（模具、催化剂、
- * 容器等），所以样板输入天然可能只是配方输入的子集；拿样板输入去覆盖完整配方输入会把
- * 正常样板误判为无效。输入的正确性由 AE 编码流程与配方本身保证，执行器只按样板快照
- * 消耗/产出。</p>
+ * <p>样板分两种结构：</p>
+ * <ul>
+ *   <li>第一样板：原配方主产物在前，全部副产物紧随其后
+ *       （{@link MatrixChanceOutputs#firstPatternOutputs}）；</li>
+ *   <li>切换后样板：选中的概率产物在前（1 份），原配方主产物与其余产物按次数倍增
+ *       （{@link MatrixChanceOutputs#switchedOutputs}）。</li>
+ * </ul>
  *
- * <p>产物侧保留白名单校验：样板产物必须是配方产物，且数量不超过配方上限，防止 NBT
- * 被修改的样板凭空生成物品。概率产物按配方最大产出计算。</p>
+ * <p>不一致的样板会被标记为 {@link MatrixPatternStatus#PATTERN_OUTDATED}，要求重新编码。</p>
+ *
+ * <p>输入侧仍然不校验：JEI 编码样板时会去掉“不消耗”的物品（模具、催化剂等），
+ * 样板输入天然可能只是配方输入的子集。</p>
  */
 public final class MatrixRecipeMatcher {
 
     private MatrixRecipeMatcher() {
     }
 
-    /** 样板产物是否都是配方产物，且数量不超过配方上限。 */
-    public static boolean matchesOutputs(GTRecipe recipe, GenericStack[] actual) {
+    /** 样板声明的产物是否与配方当前应声明的产物完全一致。 */
+    public static boolean matchesOutputs(@Nullable GTRecipe recipe, @Nullable GenericStack target,
+            @Nullable GenericStack firstMain, int runs, @Nullable GenericStack[] actual) {
         if (recipe == null || actual == null) {
             return false;
         }
-        Map<AEKey, Long> caps = new HashMap<>();
-        for (Content content : contents(recipe.outputs.get(ItemRecipeCapability.CAP))) {
-            Object raw = content.getContent();
-            if (raw instanceof ItemStack stack && !stack.isEmpty()) {
-                AEItemKey key = AEItemKey.of(stack);
-                if (key != null) {
-                    caps.merge(key, (long) stack.getCount(), Long::sum);
-                }
-                continue;
-            }
-            if (raw instanceof Ingredient ingredient) {
-                ItemStack[] stacks = ingredient.getItems();
-                if (stacks.length == 0 || stacks[0].isEmpty()) {
-                    continue;
-                }
-                AEItemKey key = AEItemKey.of(stacks[0]);
-                if (key != null) {
-                    caps.merge(key, itemAmount(ingredient), Long::sum);
-                }
-            }
-        }
-        for (Content content : contents(recipe.outputs.get(FluidRecipeCapability.CAP))) {
-            Object raw = content.getContent();
-            if (raw instanceof FluidStack stack && !stack.isEmpty()) {
-                AEFluidKey key = AEFluidKey.of(stack);
-                if (key != null) {
-                    caps.merge(key, (long) stack.getAmount(), Long::sum);
-                }
-                continue;
-            }
-            if (raw instanceof FluidIngredient ingredient) {
-                FluidStack[] stacks = ingredient.getStacks();
-                if (stacks.length == 0 || stacks[0].isEmpty()) {
-                    continue;
-                }
-                AEFluidKey key = AEFluidKey.of(stacks[0]);
-                if (key != null) {
-                    caps.merge(key, (long) Math.max(1, ingredient.getAmount()), Long::sum);
-                }
-            }
-        }
-
-        for (GenericStack stack : actual) {
-            if (stack == null || stack.amount() <= 0) {
-                continue;
-            }
-            Long cap = caps.get(stack.what());
-            if (cap == null || stack.amount() > cap) {
+        List<GenericStack> expected;
+        if (target == null) {
+            expected = MatrixChanceOutputs.firstPatternOutputs(recipe);
+        } else {
+            if (firstMain == null) {
                 return false;
             }
+            expected = MatrixChanceOutputs.switchedOutputs(recipe, target, firstMain, Math.max(1, runs));
         }
-        return true;
+        return sameStacks(actual, expected);
     }
 
-    private static List<Content> contents(List<Content> list) {
-        return list == null ? List.of() : list;
-    }
+    /** 多重集合比较：同 AEKey 合并数量后逐项相等，忽略 null/非正数量。 */
+    private static boolean sameStacks(GenericStack[] actual, List<GenericStack> expected) {
+        Map<AEKey, Long> actualMap = new HashMap<>();
+        for (GenericStack stack : actual) {
+            if (stack == null || stack.what() == null || stack.amount() <= 0L) {
+                continue;
+            }
+            actualMap.merge(stack.what(), stack.amount(), Long::sum);
+        }
 
-    private static long itemAmount(Ingredient ingredient) {
-        if (ingredient instanceof SizedIngredient sized) {
-            return Math.max(1, sized.getAmount());
+        Map<AEKey, Long> expectedMap = new HashMap<>();
+        for (GenericStack stack : expected) {
+            if (stack == null || stack.what() == null || stack.amount() <= 0L) {
+                continue;
+            }
+            expectedMap.merge(stack.what(), stack.amount(), Long::sum);
         }
-        if (ingredient instanceof IntProviderIngredient ranged) {
-            // 配方加载时会采样一个数量，JEI/样板通常显示这个采样值。
-            int sampled = ranged.getSampledCount();
-            return Math.max(1, sampled > 0 ? sampled : ranged.getCountProvider().getMinValue());
-        }
-        return 1L;
+        return actualMap.equals(expectedMap);
     }
 }

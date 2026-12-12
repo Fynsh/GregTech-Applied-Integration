@@ -42,7 +42,11 @@ public final class GtaiMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        return isModLoaded(JEI_MOD_ID);
+        // 只有 JEI 编码入口依赖 JEI；样板编码终端的切换拦截必须始终应用
+        if (mixinClassName.endsWith("EncodePatternTransferHandlerMixin")) {
+            return isModLoaded(JEI_MOD_ID);
+        }
+        return true;
     }
 
     @Override

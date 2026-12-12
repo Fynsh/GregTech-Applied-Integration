@@ -11,6 +11,7 @@ import net.minecraft.world.level.Level;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
+import appeng.api.stacks.GenericStack;
 
 import com.gregtechceu.gtceu.api.machine.multiblock.CleanroomType;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
@@ -34,10 +35,13 @@ import com.Fynsh.gtai.recipe.MatrixProcessMap;
  *   <li>矩阵已成型且有结构信息；</li>
  *   <li>样板是同族编码样板；</li>
  *   <li>样板记录的配方仍然存在，且配方类型能映射到矩阵处理类型；</li>
+ *   <li>切换后样板的次数、目标与原主产物必须能由配方重新推导（改过 NBT 的样板直接判为过期）；</li>
  *   <li>矩阵至少有一个该处理类型的、电压不高于矩阵等级的处理核心；</li>
  *   <li>配方若要求超净间，矩阵的超净间必须可用，且过滤器类型与配方要求的
  *       {@link CleanroomType} 严格一致；</li>
- *   <li>配方所需电压不高于矩阵有效等级。</li>
+ *   <li>配方所需电压不高于矩阵有效等级；</li>
+ *   <li>样板产物结构与配方一致：第一样板 = 主产物 + 全部副产物；切换后样板 = 目标主产物 +
+ *       倍增后的其余产物。不一致的旧样板会被标记为 {@link MatrixPatternStatus#PATTERN_OUTDATED}。</li>
  * </ol>
  *
  * <p>临时状态（电量、AE 频道、线缆）不参与判定：它们由执行器在运行时单独判断，
@@ -79,6 +83,30 @@ public final class MatrixPatternEligibility {
         GTRecipe recipe = GtRecipeLookup.find(level, recipeTypeId, recipeId);
         if (recipe == null) {
             return MatrixPatternStatus.RECIPE_MISSING;
+        }
+
+        // 切换后样板的次数、目标与原主产物必须与配方一致：样板 NBT 在玩家手里，不能信里面的数字。
+        GenericStack batchTarget = GtaiPatternData.batchTarget(stack);
+        int batchRuns = GtaiPatternData.batchRuns(stack);
+        GenericStack firstMain = GtaiPatternData.firstMain(stack);
+        if (batchTarget != null) {
+            int targetAmount = MatrixChanceOutputs.batchTargetAmount(recipe, batchTarget);
+            if (targetAmount <= 0 || batchTarget.amount() != targetAmount) {
+                return MatrixPatternStatus.PATTERN_OUTDATED;
+            }
+            int expectedRuns = MatrixChanceOutputs.batchRuns(recipe, batchTarget);
+            if (expectedRuns <= 1 || expectedRuns != batchRuns) {
+                return MatrixPatternStatus.PATTERN_OUTDATED;
+            }
+            GenericStack recipeMain = MatrixChanceOutputs.firstMainStack(recipe);
+            if (firstMain == null || recipeMain == null
+                    || !firstMain.what().equals(recipeMain.what())
+                    || firstMain.amount() != recipeMain.amount()) {
+                return MatrixPatternStatus.PATTERN_OUTDATED;
+            }
+        } else if (batchRuns > 1 || firstMain != null) {
+            // 有批次数据却没有目标，或第一样板带了切换标记：数据不自洽
+            return MatrixPatternStatus.PATTERN_OUTDATED;
         }
 
         MatrixProcess process = MatrixProcessMap.of(recipe.getType());
@@ -137,9 +165,9 @@ public final class MatrixPatternEligibility {
         }
 
         // 输入侧不做严格匹配：JEI 编码样板时会去掉“不消耗”的物品（模具、催化剂等），
-        // 因此样板输入天然可能是配方输入的子集；只保留产物白名单校验。
-        if (!MatrixRecipeMatcher.matchesOutputs(recipe, details.getOutputs())) {
-            return MatrixPatternStatus.RECIPE_MISMATCH;
+        // 因此样板输入天然可能是配方输入的子集；只校验产物结构。
+        if (!MatrixRecipeMatcher.matchesOutputs(recipe, batchTarget, firstMain, batchRuns, details.getOutputs())) {
+            return MatrixPatternStatus.PATTERN_OUTDATED;
         }
 
         return MatrixPatternStatus.OK;

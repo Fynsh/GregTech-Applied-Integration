@@ -137,7 +137,8 @@ public final class GtaiConfig {
                 .comment("Distinct GenericStack entries buffered per monitor when outputs cannot be inserted into AE. Range: 1..4096.")
                 .defineInRange("outputBufferEntries", 64, 1, 4096);
         STRICT_RECIPE_VALIDATION = builder
-                .comment("Validate pattern outputs against the GT recipe before exposing or running it. "
+                .comment("Require a pattern's declared outputs to exactly match the recipe's expected outputs "
+                        + "(all outputs for the first pattern, multiplied outputs for a switched pattern). "
                         + "Inputs are not validated because JEI encoding drops non-consumed items.")
                 .define("strictRecipeValidation", true);
         builder.pop();

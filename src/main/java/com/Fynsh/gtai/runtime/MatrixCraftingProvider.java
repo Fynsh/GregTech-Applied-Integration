@@ -108,6 +108,8 @@ public final class MatrixCraftingProvider implements ICraftingProvider {
 
     @Override
     public boolean pushPattern(IPatternDetails pattern, KeyCounter[] inputs) {
+        // 产物按 GT 实际配方结算（含概率副产物）；保底批次样板把概率副产物包装成
+        // “N 次配方 → 1 个必得目标”的确定性契约，因此 AE 侧仍可精确算料与完工判定。
         if (!GtaiConfig.runtimeEnabled() || !monitor.isFormed() || monitor.getActiveGrid() == null) {
             return false;
         }
