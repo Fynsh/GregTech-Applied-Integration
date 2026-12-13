@@ -7,10 +7,10 @@
 ![Forge](https://img.shields.io/badge/Forge-47.4.10-6b7c93?style=flat-square)
 ![GTCEu](https://img.shields.io/badge/GTCEu-7.5.3-6b7c93?style=flat-square)
 ![AE2](https://img.shields.io/badge/AE2-15.4.11-6b7c93?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.1.0--beta-orange?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.2.0--beta-orange?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT%20%2B%20exceptions-blue?style=flat-square)
 
-**当前版本 `1.1.0-beta`** · [发布说明](RELEASE_NOTES.md) · [游戏内指南](src/main/resources/assets/gtai/ae2guide/index.md)
+**当前版本 `1.2.0-beta`** · [发布说明](RELEASE_NOTES.md) · [游戏内指南](src/main/resources/assets/gtai/ae2guide/index.md)
 
 > **Beta 提示**：核心链路已完成实机验证，但整体尚未做完整长期生存回归；请勿直接用于重要存档。
 
@@ -18,7 +18,7 @@
 
 - [它是什么](#它是什么)
 - [特性](#特性)
-- [1.1.0 版本亮点](#110-版本亮点)
+- [1.2.0 版本亮点](#120-版本亮点)
 - [环境要求](#环境要求)
 - [安装](#安装)
 - [快速开始](#快速开始)
@@ -57,18 +57,22 @@ AE2 下单  ->  矩阵接收样板  ->  选处理核心/并行  ->  按 GT 配�
 - **监控器 GUI**：9×4 可滚动样板页；扩展监控器另有信息页（核心/变压器/超净间/频道/运行状态）。
 - **游戏内指南**：12 页 GuideME 指南，覆盖从搭结构到排错的全流程。
 
-## 1.1.0 版本亮点
+## 1.2.0 版本亮点
 
-用 **AE 原生按钮**切换概率副产物，不再有模组自制按钮：
+**双语的游戏内指南，以及外壳方块的建造提示。**
 
-- **第一样板**：JEI「编写样板」生成普通结构——AE 主产物 = 原配方主产物，副产物 = 原配方**全部**副产物，无 tooltip；
-- **切换**：按 AE 自带的「切换主副产物」，模组读取轮询后的新主产物，若它是概率副产物则计算保底；
-- **保底倍增**：`N = ceil(maxChance / chance)`；目标产物作为主产物（1 份），其余产物与输入 ×N；
-- **顺序跟随 AE**：产物顺序严格跟随 AE 队列，不会出现主产物与第一副产物互换；
-- **不重复倍增**：数量每次从配方标称值重算，不会累乘成 8×8、128；
-- 网络协议 **v13**，旧版样板会被标记为 `PATTERN_OUTDATED`，需要重新编码。
+- **GuideME 指南**：12 页（`gtai:guide`，1 书 + 1 组件），覆盖总览、快速开始、结构、电压、频道、GUI、样板、执行器、方块、配方、配置、排错；
+- **双语**：英文页面在 `assets/gtai/ae2guide/`（默认语言 `en_us`），中文在 `_zh_cn/`，GuideME 按客户端语言自动选择；
+- **页面即文档**：纯 Markdown + frontmatter，改文案不用动代码；
+- **建造提示**：矩阵框架与玻璃的物品提示会写明——需要 1 个电压合适的能源仓（≥ HV 且不高于矩阵等级），且能源仓不能装在 8 个顶点上。
 
-细节见 [样板与概率副产物](#样板与概率副产物) 与 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
+细节见 [游戏内指南](#游戏内指南) 与 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
+
+### 1.1.0（已发布）
+
+用 **AE 原生按钮**切换概率副产物：第一样板声明全部产物，按 AE 自带的「切换主副产物」后计算保底
+`N = ceil(maxChance / chance)` 并覆写样板，顺序跟随 AE 队列、不会重复倍增；网络协议 **v13**，
+旧样板会被标记为 `PATTERN_OUTDATED`。详见 [样板与概率副产物](#样板与概率副产物)。
 
 ## 环境要求
 
@@ -112,8 +116,9 @@ AE2 下单  ->  矩阵接收样板  ->  选处理核心/并行  ->  按 GT 配�
 12 页内容：总览、快速开始、结构规则、等级与电压、AE2 接入与频道、监控器与界面、
 样板与概率副产物、配方执行器、方块总览、配方链、配置与命令、故障排查。
 
-- 页面是纯资源文件：`src/main/resources/assets/gtai/ae2guide/*.md`，改完重新构建即可；
-- 支持 `ae2guide/_<语言>/` 子目录做翻译，GuideME 按客户端语言选择；
+- **双语**：根目录是英文（默认语言 `en_us`），中文在 `_zh_cn/`；玩家语言没有对应页面时回退到英文；
+- 页面是纯资源文件：`src/main/resources/assets/gtai/ae2guide/*.md`，改完重新构建即可，不需要动代码；
+- 新增语言：建 `ae2guide/_<语言>/` 目录，复制同名页面并翻译即可（页面 id 会去掉语言前缀，链接保持不变）；
 - 开发时可在 `build.gradle` 打开 GuideME live preview，直接从源码目录编译并热重载。
 
 ## 方块与结构
@@ -234,7 +239,7 @@ gradlew.bat build      # Windows
 gradlew.bat runClient
 ```
 
-产物：`build/libs/gtai-1.1.0-beta.jar`
+产物：`build/libs/gtai-1.2.0-beta.jar`
 
 调试命令（需要 OP）：
 
