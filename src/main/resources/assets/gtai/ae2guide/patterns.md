@@ -1,6 +1,6 @@
 ---
 navigation:
-  title: 样板与概率副产物
+  title: Patterns and Chance Byproducts
   position: 60
   icon: assembly_processing_pattern
 item_ids:
@@ -10,12 +10,13 @@ item_ids:
   - gtai:circuit_assembly_processing_pattern
 ---
 
-# 样板与概率副产物
+# Patterns and Chance Byproducts
 
-矩阵使用**四种自定义编码样板**，它们和 AE2 原生处理样板用同一套 NBT 结构，
-所以显示、发包、扣料全部复用 AE2 的逻辑，区别只在物品类型与接受的配方类型。
+The matrix uses **four custom encoded patterns**. They share AE2's processing-pattern NBT format, so
+display, packet handling and material extraction all reuse AE2's logic — only the item type and the
+accepted recipe types differ.
 
-## 四种样板
+## The four patterns
 
 <ItemGrid>
   <ItemIcon id="assembly_processing_pattern" />
@@ -24,92 +25,99 @@ item_ids:
   <ItemIcon id="fluid_material_processing_pattern" />
 </ItemGrid>
 
-| 样板 | 接受的 GT 配方类型 |
+| Pattern | Accepted GT recipe types |
 | --- | --- |
-| 组装编码样板 | 组装机 |
-| 电路组装编码样板 | 电路组装机 |
-| 材料编码样板 | 压模器、锻造锤、冲压机床、研磨机、切割机、车床、打包机、压缩机、线材轧机、卷板机 |
-| 流体材料编码样板 | 提取机、流体固化器 |
+| Assembly Processing Pattern | Assembler |
+| Circuit Assembly Processing Pattern | Circuit Assembler |
+| Material Processing Pattern | Extruder, Forge Hammer, Forming Press, Macerator, Cutter, Lathe, Packer, Compressor, Wiremill, Bender |
+| Fluid Material Processing Pattern | Extractor, Fluid Solidifier |
 
-没有列出的配方类型仍然走 AE2 原生编码（生成 AE2 处理样板），矩阵不接收。
+Recipe types not listed here still use AE2's native encoding (producing AE2 processing patterns); the
+matrix does not accept those.
 
-## 编码：第一样板
+## Encoding: the first pattern
 
-在 AE2 样板编码终端里对 GT 配方点 JEI 的「编写样板」：
+Press JEI's "encode pattern" on a GT recipe inside an AE2 pattern encoding terminal:
 
-1. 终端必须处于**处理模式**、输出槽为空、空白样板槽里有 AE2 空白样板；
-2. 模组把「样板种类 + 配方类型 + 配方 id + 输入」发给服务端；
-3. 服务端按**真实配方**推导产物并原子提交：消耗 1 个空白样板、写入输出槽。
+1. The terminal must be in **processing mode**, the output slot empty and a blank pattern in the blank slot;
+2. The mod sends "pattern kind + recipe type + recipe id + inputs" to the server;
+3. The server derives the outputs from the **real recipe** and commits atomically: one blank pattern is
+   consumed and the result is written to the output slot.
 
-第一样板的产物契约：
+The first pattern's output contract:
 
-- AE 主产物 = 原配方的**主产物**；
-- AE 副产物 = 原配方的**全部副产物**，数量取配方标称值；
-- 不写任何批次信息，因此**没有 tooltip**；
-- 输入不做校验（JEI 会剔除不被消耗的物品）。
+- AE primary output = the recipe's **primary output**;
+- AE byproducts = **all** byproducts of the recipe, at nominal amounts;
+- No batch data is written, so there is **no tooltip**;
+- Inputs are not validated (JEI already drops items that are not consumed).
 
 <div class="notification is-info">
-  产物由服务端按配方推导，客户端只上传配方来源与输入。这样即使有人改样板 NBT，
-  也改不出配方里没有的产物。
+  Outputs are derived server-side from the recipe; the client only uploads the recipe source and the
+  inputs. Editing pattern NBT therefore cannot invent outputs the recipe does not have.
 </div>
 
-## 切换：AE 原生按钮
+## Switching: AE's own button
 
-输出槽里是矩阵样板时，按 AE 自带的**「切换主副产物」按钮**即可切换到某个概率副产物。
-模组不新增按钮、不自己搬产物槽，只借用 AE 的轮询结果：
+When the output slot holds a matrix pattern, press AE's **"cycle primary/secondary output" button** to
+switch to a chance byproduct. The mod adds no button and does not move output slots — it only reuses AE's
+cycling result:
 
-| 轮询前（主产物在前） | 轮询后 |
+| Before cycling (primary first) | After cycling |
 | --- | --- |
-| 主、副1、副2 | 副1、副2、主 |
+| primary, byproduct 1, byproduct 2 | byproduct 1, byproduct 2, primary |
 
-模组读取轮询后的**第一项**作为新主产物。如果它是该配方的**概率副产物**，就计算保底次数：
+The mod reads the **first entry** after cycling as the new primary output. If it is one of the recipe's
+**chance byproducts**, it computes the guaranteed batch count:
 
 ```text
 N = ceil(maxChance / chance)
 ```
 
-然后重写样板：
+Then it rewrites the pattern:
 
-| 内容 | 数量 |
+| Content | Amount |
 | --- | --- |
-| 被选中的概率产物（AE 主产物） | 1 份（保守保底） |
-| 原配方主产物 | 配方标称值 × N |
-| 其余副产物 | 配方标称值 × N |
-| 输入 | 基础输入 × N |
+| The selected chance output (AE primary) | 1 (guaranteed) |
+| Original primary output | nominal recipe amount × N |
+| Remaining byproducts | nominal recipe amount × N |
+| Inputs | base inputs × N |
 
-产物顺序**严格跟随 AE 当前队列**，所以下一次按切换按钮仍然是对的。
+Output order **strictly follows AE's current queue**, so pressing the button again stays correct.
 
-## 为什么不累乘
+## Why it never multiplies twice
 
-槽位里的数量可能已经是上一次切换后的倍增结果。实现只取队列的**物品种类与顺序**，
-每种产物的数量重新从配方标称值读取，再乘本次 N，因此反复按切换不会出现 8×8、128 这种情况。
+The amounts in the slot may already be the multiplied values from the previous switch. The implementation
+only takes the **item kinds and order** from the queue, re-reads each amount from the recipe's nominal
+value and multiplies by the current N — so repeated cycling never produces 8×8 or 128.
 
-切回原配方主产物时，样板会**还原成第一样板**（无 tooltip、无批次）。
+Cycling back to the original primary output **restores the first pattern** (no tooltip, no batch data).
 
 ## Tooltip
 
-只有切换后的样板有两行提示：
+Only switched patterns have the two tooltip lines:
 
-- 目标产物：`保底目标：X（N 次，额外几率 p%）`
-- 原配方主产物：`第一样板配方主产物：Y`
+- Target output: `Guaranteed: X (N runs, extra chance p%)`
+- Original primary output: `First-pattern primary output: Y`
 
-第一样板和其余副产物都没有 tooltip。
+First patterns and remaining byproducts have no tooltip.
 
-## 执行时怎么结算
+## How execution settles it
 
-样板声明的数量是**契约**，真正产出以 GT 配方为准：
+The amounts a pattern declares are a **contract**; real output follows the GT recipe:
 
-- 普通样板：跑 1 次配方，概率副产物按 GT 自己的概率逻辑与加成摇；
-- 保底样板：跑 N 次配方，然后把目标产物补到契约数量（N 次全没摇中时等于兜底，
-  摇多了就留作额外产出）。
+- Normal pattern: runs the recipe once; chance byproducts roll with GT's own chance logic and bonuses;
+- Guaranteed pattern: runs the recipe N times, then tops the target output up to the declared amount
+  (a safety net when all N rolls miss; extra rolls stay as bonus output).
 
-所以「保底」的含义是：**最坏情况下也拿得到 1 份目标产物**，而不是必定暴富。
+So "guaranteed" means **you always get at least 1 of the target output**, not that you get rich.
 
-## 限制
+## Limitations
 
-- 只对 `OR` 概率逻辑下的概率产物做保底；`AND`/`XOR` 等逻辑或确定性产物无法计算保底，
-  按切换按钮会退回第一样板；
-- 同一个产物在配方里出现多次时无法确定保底次数，同样退回第一样板；
-- 配方产物条目超过 AE 样板产物槽上限时无法编码/切换（会安全地放弃，不消耗物品）；
-- **旧版本编码的样板会被标记为「样板已过期」**，需要重新用 JEI 编码；1.1.0 改变了产物契约，
-  旧样板里可能残留倍增数量，不要继续切换。
+- Only chance outputs under `OR` chance logic can be guaranteed; `AND`/`XOR` logic or deterministic
+  outputs cannot, and the button falls back to the first pattern;
+- If the same output appears multiple times in the recipe the batch count is undefined, and the button
+  falls back to the first pattern;
+- If the recipe has more output entries than AE's pattern output slots, encoding/switching is refused
+  safely without consuming items;
+- **Patterns from older versions are marked "pattern outdated"** and must be re-encoded; 1.1.0 changed the
+  output contract and old patterns may still carry multiplied amounts.

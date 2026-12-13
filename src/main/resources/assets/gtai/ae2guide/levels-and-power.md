@@ -1,6 +1,6 @@
 ---
 navigation:
-  title: 等级与电压
+  title: Levels and Voltage
   position: 30
   icon: basic_matrix_monitor_core
 item_ids:
@@ -8,58 +8,61 @@ item_ids:
   - gtai:matrix_active_transformer
 ---
 
-# 等级与电压
+# Levels and Voltage
 
-矩阵的「天花板」由两件事共同决定：**监控器等级**与**能源仓电压**。等级决定了矩阵能执行
-多高电压的配方、能使用多高电压的核心。
+A matrix's ceiling is decided by two things: the **monitor tier** and the **hatch voltage**. Together
+they decide which recipe tiers it may run and which core tiers it may use.
 
-## 等级表
+## Tier table
 
-| 监控器 | 矩阵等级 | 最高电压 |
+| Monitor | Matrix level | Max voltage |
 | --- | --- | --- |
-| 基础监控器 | Basic | HV |
-| 高级监控器 | Advanced | EV |
-| 精英监控器 | Elite | IV |
-| 终极监控器 | Ultimate | LuV |
+| Basic Monitor | Basic | HV |
+| Advanced Monitor | Advanced | EV |
+| Elite Monitor | Elite | IV |
+| Ultimate Monitor | Ultimate | LuV |
 
-有效等级取两者中较小的那个：
+The effective level is the lower of the two:
 
-- 能源仓高于 LuV（ZPM、UV、UHV……）时按 **Ultimate** 处理；
-- 能源仓低于 HV 时结构**直接不成型**；
-- 外壳（框架/玻璃）不携带等级，等级只来自内部那一个监控器。
+- A hatch above LuV (ZPM, UV, UHV, …) counts as **Ultimate**;
+- A hatch below HV means the structure **never forms**;
+- The shell (frames / glass) carries no level; the level comes only from the single monitor inside.
 
-## 电压高于矩阵等级：能源仓会炸
+## Hatch above the matrix level: the hatch explodes
 
-成型瞬间会检查能源仓。如果**能源仓电压高于矩阵等级**，能源仓会被炸掉：
+Formation checks the hatch. If the **hatch voltage is above the matrix level**, the hatch is destroyed:
 
 <ItemImage id="gtceu:hv_energy_input_hatch" scale="1.5" />
 <ItemImage id="gtceu:iv_energy_input_hatch" scale="1.5" />
 
 <div class="notification is-danger">
-  例如：基础监控器（HV）+ EV 能源仓 = 成型时能源仓爆炸。
-  想要 EV 能源仓，就先换高级监控器。
+  Example: a Basic monitor (HV) with an EV hatch = the hatch explodes on formation.
+  Want an EV hatch? Upgrade to an Advanced monitor first.
 </div>
 
-有一个例外：**能源仓里没有电时不会立刻爆**。矩阵会记住这个能源仓，等它第一次接上电的瞬间再引爆。
+One exception: **an empty hatch does not explode immediately**. The matrix remembers the hatch and
+detonates it the moment it first receives energy.
 
-## 电压低于矩阵等级：核心会炸
+## Cores below the matrix level: the core explodes
 
-速度核心与处理核心也有电压。**低于矩阵等级**的核心必须有一条合法的升压路径，否则会炸：
+Speed cores and processing cores carry a voltage too. A core **below the matrix level** needs a valid
+boost path, otherwise it explodes:
 
-| 情况 | 结果 |
+| Situation | Result |
 | --- | --- |
-| 核心电压 = 矩阵等级 | 正常 |
-| 核心电压 **高于** 矩阵等级 | 不炸，但**不参与计算**（监控器数据里直接忽略它） |
-| 核心电压低于矩阵等级，且缺少升压路径 | 成型时**炸掉该核心** |
-| 核心电压低于矩阵等级，但有完整升压链 | 正常参与计算 |
+| Core voltage = matrix level | Fine |
+| Core voltage **above** matrix level | No explosion, but **ignored** (left out of the monitor data) |
+| Core below matrix level, no boost path | That core **explodes** on formation |
+| Core below matrix level, complete boost chain | Counted normally |
 
-「完整升压链」的定义：从核心电压开始，**每一级**都要有一个对应电压的变压器；
-或者结构里放了**有源变压器**（它一次性满足所有等级）。
+A "complete boost chain" means: starting at the core's tier, **every tier** up to the matrix level has a
+transformer of that voltage — or the structure contains an **active transformer**, which satisfies all
+tiers at once.
 
-| 例子 | 需要的升压 |
+| Example | Boost needed |
 | --- | --- |
-| 核心 LV，矩阵 IV | MV、HV、EV 三级变压器，或 1 个有源变压器 |
-| 核心 HV，矩阵 IV | 只需 EV 变压器，或 1 个有源变压器 |
+| LV core, IV matrix | MV, HV and EV transformers, or 1 active transformer |
+| HV core, IV matrix | Only an EV transformer, or 1 active transformer |
 
 <Row>
   <ItemImage id="lv_matrix_transformer" scale="1.5" />
@@ -68,25 +71,27 @@ item_ids:
   <ItemImage id="matrix_active_transformer" scale="1.5" />
 </Row>
 
-## 扩展核心的等价数量
+## Extended cores and equivalents
 
-扩展变体（`_extend`）不是「更强」，而是**按倍数折算成普通核心**参与计算。默认倍率都是 2：
+The extended variants (`_extend`) are not "stronger" — they are **folded into normal cores by a
+multiplier** for every calculation. The default multiplier is 2:
 
-| 扩展方块 | 折算 |
+| Extended block | Counts as |
 | --- | --- |
-| 扩展处理核心 | 2 个普通处理核心 |
-| 扩展样板供应器核心 | 2 个普通样板供应器核心 |
-| 扩展速度核心 | 2 个普通速度核心 |
+| Extended processing core | 2 normal processing cores |
+| Extended pattern provider core | 2 normal pattern provider cores |
+| Extended speed core | 2 normal speed cores |
 
-倍率在配置里可改（`processingCore.extendedEquivalent` 等）。折算发生在**成型写入监控器时**，
-所以拆换核心后等价数量会立即重算。
+The multiplier is configurable (`processingCore.extendedEquivalent` and friends). The folding happens
+**when the structure is written to the monitor**, so swapping cores recomputes it immediately.
 
-## 电压与配方
+## Voltage and recipes
 
-矩阵执行配方时，配方自身的 EU 等级决定它需要多高的核心：
+When the matrix runs a recipe, the recipe's own EU tier decides which core it needs:
 
-- 用**能覆盖配方等级的最高电压核心**运行（高电压核心优先被占用）；
-- 高出来的每一级电压都会触发一次 GT 标准超频（EU ×4、时间 ×0.5）；
-- 配方 EU/t 超过「能源仓输入电压 × 输入电流」时，任务根本建不起来（不会白占并行和材料）。
+- It runs on the **highest-voltage core that can cover the recipe tier** (high-tier cores are claimed first);
+- Every tier of headroom triggers one GT standard overclock (EU ×4, time ×0.5);
+- If the recipe's EU/t exceeds "hatch input voltage × input current", no task is created at all — it never
+  wastes parallelism or inputs.
 
-超频与并行的细节见 [配方执行器](runtime.md)。
+Overclocking and parallelism in detail: [Recipe Executor](runtime.md).

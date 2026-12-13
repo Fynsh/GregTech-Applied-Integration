@@ -1,6 +1,6 @@
 ---
 navigation:
-  title: 方块总览
+  title: Blocks Overview
   position: 80
   icon: matrix_frame
 item_ids:
@@ -11,47 +11,46 @@ item_ids:
   - gtai:empty_matrix_core
 ---
 
-# 方块总览
+# Blocks Overview
 
-本模组一共 **129 个方块 + 3 个物品**。方块不是手写清单，而是按「族 × 等级 × 电压 ×
-处理类型 × 扩展」枚举生成的，所以注册名本身携带完整语义。
+The mod ships **129 blocks + 7 items**. The blocks are not a hand-written list — they are enumerated from
+"family × level × voltage × process × extended", so the registry name itself carries the full meaning.
 
-## 数量构成
+## Composition
 
-| 类别 | 数量 |
+| Category | Count |
 | --- | ---: |
-| 通用框架 + 族框架 | 2 + 8 |
-| 玻璃（普通 / 超净） | 2 |
-| 样板供应器核心（普通 / 扩展） | 2 |
-| 处理核心（6 电压 × 7 处理 × 2 变体） | 84 |
-| 速度核心（6 电压 × 2 变体） | 12 |
-| 监控器（4 等级 × 2 变体） | 8 |
-| 变压器 | 6 |
-| 其它（超净间 / 过滤器 ×2 / 有源变压器 / 空核心） | 5 |
-| **合计** | **129** |
+| Generic frames + family frames | 2 + 8 |
+| Glass (plain / cleanroom) | 2 |
+| Pattern provider cores (plain / extended) | 2 |
+| Processing cores (6 voltages × 7 processes × 2 variants) | 84 |
+| Speed cores (6 voltages × 2 variants) | 12 |
+| Monitors (4 levels × 2 variants) | 8 |
+| Transformers | 6 |
+| Misc (cleanroom / 2 filters / active transformer / empty core) | 5 |
+| **Total** | **129** |
 
-## 命名规则
+## Naming rules
 
-看懂注册名就看懂了这个方块：
+Reading the registry name tells you everything:
 
-- 矩阵框架：`matrix_frame`、`matrix_cleanroom_frame`；
-- 族框架：族前缀 + `_matrix_frame`、`_matrix_cleanroom_frame`；
-- 玻璃：`matrix_glass`、`matrix_cleanroom_glass`；
-- 样板供应器核心：`matrix_pattern_provider_core`，扩展版再加后缀 `_extend`；
-- 监控器：等级前缀 + `_matrix_monitor_core`，扩展版再加后缀 `_extend`；
-- 处理核心：电压前缀 + 处理类型 + `_matrix_processing_core`，扩展版再加后缀 `_extend`；
-- 速度核心：电压前缀 + `_matrix_speed_core`，扩展版再加后缀 `_extend`；
-- 变压器：电压前缀 + `_matrix_transformer`。
+- Matrix frames: `matrix_frame`, `matrix_cleanroom_frame`;
+- Family frames: family prefix + `_matrix_frame`, `_matrix_cleanroom_frame`;
+- Glass: `matrix_glass`, `matrix_cleanroom_glass`;
+- Pattern provider core: `matrix_pattern_provider_core`, plus `_extend` for the extended one;
+- Monitor: level prefix + `_matrix_monitor_core`, plus `_extend` for the extended one;
+- Processing core: voltage prefix + process type + `_matrix_processing_core`, plus `_extend`;
+- Speed core: voltage prefix + `_matrix_speed_core`, plus `_extend`;
+- Transformer: voltage prefix + `_matrix_transformer`.
 
-各前缀可用的取值：
+Values available for each prefix:
 
-- 族前缀：`assembly`、`circuit_assembly`、`material`、`fluid_material`；
-- 等级前缀：`basic`、`advanced`、`elite`、`ultimate`；
-- 电压前缀：`lv`、`mv`、`hv`、`ev`、`iv`、`luv`；
-- 处理类型：`assembly`、`circuit_assembly`、`cutting`、`pulverizing`、
-  `forming`、`solidifying`、`extracting`。
+- Family prefix: `assembly`, `circuit_assembly`, `material`, `fluid_material`;
+- Level prefix: `basic`, `advanced`, `elite`, `ultimate`;
+- Voltage prefix: `lv`, `mv`, `hv`, `ev`, `iv`, `luv`;
+- Process type: `assembly`, `circuit_assembly`, `cutting`, `pulverizing`, `forming`, `solidifying`, `extracting`.
 
-## 框架
+## Frames
 
 <ItemGrid>
   <ItemIcon id="matrix_frame" />
@@ -62,32 +61,33 @@ item_ids:
   <ItemIcon id="circuit_assembly_matrix_frame" />
 </ItemGrid>
 
-- **通用框架**不带族，是染色的中间件；
-- **族框架**由通用框架 + 光通染色球在工作台染色得到；
-- **超净框架**用于需要超净环境的配方，和普通框架按同族配对使用。
+- **Generic frames** carry no family; they are the dyeing intermediate;
+- **Family frames** come from dyeing a generic frame with a lumen paint ball at a crafting table;
+- **Cleanroom frames** are for recipes that demand a clean environment, paired with plain frames of the same family.
 
-8 个顶点只能是框架；框架也是**唯一能接 AE2 线缆**的方块。
+The 8 corners must be frames, and frames are the **only** blocks that accept an AE2 cable.
 
-## 玻璃
+## Glass
 
 <Row>
   <ItemImage id="matrix_glass" scale="1.5" />
   <ItemImage id="matrix_cleanroom_glass" scale="1.5" />
 </Row>
 
-只允许放在普通表面（不能顶点/棱）。玻璃不参与族与等级判定，纯外观 + 便宜填充。
+Only allowed on flat faces (never corners or edges). Glass takes no part in family or level checks — pure
+looks plus cheap filler.
 
-## 样板供应器核心
+## Pattern provider cores
 
 <Row>
   <ItemImage id="matrix_pattern_provider_core" scale="1.5" />
   <ItemImage id="matrix_pattern_provider_core_extend" scale="1.5" />
 </Row>
 
-决定**样板容量**与**频道预算**。1 个普通核心 = 9 槽 + 1 频道；扩展核心等价 2 个。
-它们不带族，任何族都能用。
+Decide **pattern capacity** and **channel budget**. One normal core = 9 slots + 1 channel; an extended one
+counts as 2. They carry no family and work in any matrix.
 
-## 处理核心
+## Processing cores
 
 <ItemGrid>
   <ItemIcon id="lv_assembly_matrix_processing_core" />
@@ -98,10 +98,10 @@ item_ids:
   <ItemIcon id="hv_solidifying_matrix_processing_core" />
 </ItemGrid>
 
-决定矩阵**能执行哪种处理**，以及并行与超频上限。电压写在名字里，处理类型决定它属于哪一族。
-扩展变体等价 2 个普通核心。
+Decide **which processes the matrix can run**, plus the parallelism and overclock ceiling. The voltage is in
+the name; the process type decides which family it belongs to. Extended variants count as 2 normal cores.
 
-## 速度核心
+## Speed cores
 
 <ItemGrid>
   <ItemIcon id="lv_matrix_speed_core" />
@@ -110,9 +110,9 @@ item_ids:
   <ItemIcon id="luv_matrix_speed_core" />
 </ItemGrid>
 
-缩短任务时长，按电压严格匹配核心。不带族。
+Shorten task duration, strictly matched to the core's voltage. No family.
 
-## 监控器
+## Monitors
 
 <ItemGrid>
   <ItemIcon id="basic_matrix_monitor_core" />
@@ -122,10 +122,10 @@ item_ids:
   <ItemIcon id="advanced_matrix_monitor_core_extend" />
 </ItemGrid>
 
-结构的**主方块**：提供矩阵等级、保存样板库存、承载 AE 频道节点、驱动执行器。
-扩展变体额外开放 GUI 的信息页。
+The **controller** of the structure: provides the matrix level, stores the pattern inventory, hosts AE
+channel nodes and drives the executor. The extended variant also unlocks the GUI info tab.
 
-## 变压器与有源变压器
+## Transformers and the active transformer
 
 <Row>
   <ItemImage id="lv_matrix_transformer" scale="1.5" />
@@ -133,10 +133,11 @@ item_ids:
   <ItemImage id="matrix_active_transformer" scale="1.5" />
 </Row>
 
-低电压核心要在高等级矩阵里工作需要升压链，变压器提供单级升压；有源变压器一次性满足所有等级。
-它们只影响成型安全检查，不提供 EU。
+A low-voltage core needs a boost chain to work in a high-level matrix; a transformer provides one tier and
+the active transformer satisfies all tiers at once. They only matter for the formation safety check and
+provide no EU.
 
-## 超净间与过滤器
+## Cleanroom and filters
 
 <Row>
   <ItemImage id="matrix_cleanroom" scale="1.5" />
@@ -144,11 +145,11 @@ item_ids:
   <ItemImage id="matrix_sterile_filter_casing" scale="1.5" />
 </Row>
 
-内部最多 1 个超净间，外壳上的过滤器决定它是否可用、是哪一种类型。
+At most one cleanroom inside; filters on the shell decide whether it is usable and which type it is.
 
-## 空核心
+## Empty core
 
 <ItemImage id="empty_matrix_core" scale="1.5" />
 
-所有内部核心的原料，也是结构里最便宜的填充物——空核心放在内部完全合法，
-所以「先塞满空核心，再逐个换成核心」是标准的搭建方式。
+The ingredient for every interior core, and the cheapest valid filler for the interior — empty cores are
+perfectly legal inside, so "fill with empty cores, then swap them for real ones" is the standard way to build.

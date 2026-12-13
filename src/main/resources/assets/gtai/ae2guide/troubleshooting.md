@@ -1,83 +1,88 @@
 ---
 navigation:
-  title: 故障排查
+  title: Troubleshooting
   position: 110
   icon: matrix_pattern_provider_core
 ---
 
-# 故障排查
+# Troubleshooting
 
-按「症状 → 逐项检查」的顺序排。
+Work from symptom to checklist.
 
-## 结构不成型
+## The structure will not form
 
-从最常见的开始查：
+Start with the most common causes:
 
-1. **能源仓够不够高**：必须 ≥ HV，且结构里**只有一个**能源输入仓；
-2. **监控器是不是只有一个**：内部多放一个监控器同样不成型；
-3. **8 个顶点是不是全是族框架**：顶点放玻璃、放能源仓、放玻璃+框架混搭都不行；
-4. **棱上有没有放玻璃或过滤器**：棱只允许框架和能源仓；
-5. **内部有没有空气**：故意留「机器位」是不行的，内部必须填满矩阵方块（空核心也算合法填充）；
-6. **框架是不是同族**：组装框架 + 材料框架混用不成型；
-7. **处理核心族对不对**：材料矩阵里放组装核心不成型；
-8. **内部有没有超过 1 个超净间**。
+1. **Is the hatch high enough?** It must be HV or higher, and there must be **exactly one** energy input hatch;
+2. **Is there exactly one monitor?** A second monitor inside also prevents formation;
+3. **Are all 8 corners family frames?** Glass, a hatch, or a mix of glass and frame on a corner all fail;
+4. **Is glass or a filter sitting on an edge?** Edges only accept frames and hatches;
+5. **Is there air inside?** Leaving a "machine spot" does not work — the interior must be filled with matrix
+   blocks (empty cores count as valid filler);
+6. **Do all frames share one family?** Assembly frames mixed with material frames never form;
+7. **Is the processing core's family right?** An assembly core inside a material matrix prevents formation;
+8. **Is there more than one cleanroom?**
 
 <div class="notification is-info">
-  结构不会中途「半成型」：任何一格不合格都直接判定失败。
-  改动方块后监控器会自动重判，不需要额外操作。
+  A structure never "half forms": any invalid block fails the whole check. The monitor re-checks
+  automatically after changes — no extra action needed.
 </div>
 
-## 成型了但样板是红框
+## It formed, but a pattern is red
 
-红框表示「这条样板现在不能执行」。把鼠标放到槽位上看提示：
+A red overlay means "this pattern cannot run right now". Hover the slot for the reason:
 
-| 提示 | 处理办法 |
+| Tooltip | Fix |
 | --- | --- |
-| 矩阵尚未成型 | 结构没拼好，或区块刚加载还在重判 |
-| 不是矩阵编码样板 | 换成四种编码样板之一 |
-| 样板与矩阵类型不符 | 换对应族的矩阵或样板 |
-| 配方不存在或已失效 | 配方的注册 id 变了（换整合包/升级 GT），重新编码 |
-| 矩阵不支持该处理类型 | 该配方类型没有映射到任何处理核心类型 |
-| 缺少对应处理核心 | 补一个对应处理类型的核心，注意电压 |
-| 需要可用的超净间 | 加超净间 + 只用一种过滤器 |
-| 超净间类型不匹配 | 换过滤器类型（清洁 / 无菌） |
-| 矩阵电压等级不足 | 升级监控器或提高矩阵等级 |
-| 频道不足：该样板供应器核心已被过载 | 补频道，或减少样板供应器 |
-| 样板已过期：请重新编码 | 旧版本样板，重新用 JEI 编码 |
+| Matrix not formed | Finish the structure, or wait for a chunk reload check |
+| Not a matrix pattern | Use one of the four encoded pattern types |
+| Pattern does not match matrix type | Use the matching family matrix or pattern |
+| Recipe missing or invalid | The recipe id changed (pack swap / GT update); re-encode |
+| Matrix does not support this process | That recipe type maps to no processing-core type |
+| Missing matching processing core | Add a core of that process, mind the voltage |
+| Needs a usable cleanroom | Add a cleanroom and use only one filter kind |
+| Cleanroom type mismatch | Switch the filter type (clean / sterile) |
+| Matrix voltage too low | Upgrade the monitor or raise the matrix level |
+| Not enough channels: this provider core is overloaded | Add channels, or use fewer pattern providers |
+| Pattern outdated: re-encode | Old-version pattern; re-encode it with JEI |
 
-## AE 里看不到样板
+## AE2 does not see any patterns
 
-- 监控器必须**已成型**，且 `runtime.enabled = true`；
-- 矩阵必须在 AE 网络里**真正拿到频道**（看信息页的「频道使用」）；
-- 样板必须是**可执行**的（红框的样板不会暴露给 AE）；
-- 样板槽超出可用容量（过载）时也不会暴露。
+- The monitor must be **formed** and `runtime.enabled = true`;
+- The matrix must **actually have channels** in the AE2 network (see "Channel usage" on the info tab);
+- Patterns must be **executable** (red ones are not exposed to AE2);
+- Slots beyond the available capacity (overloaded) are not exposed either.
 
-## 接了线缆但频道是 0
+## Cabled up, but channels are 0
 
-- 线缆必须贴在**框架**上，玻璃和核心不行；
-- 让线缆重新查询：拆掉再接、或重新拆装一块相邻框架；
-- 检查网络本身有没有频道（AE2 的线缆颜色/网络工具）；
-- 重进世界后矩阵会延迟重扫，等几秒再看。
+- The cable must touch a **frame**; glass and cores do not work;
+- Make cables re-query: break and replace the cable, or a neighbouring frame;
+- Check whether the network itself has channels (AE2 cable colors / network tool);
+- After a world reload the matrix rescans with a delay — give it a few seconds.
 
-## 有任务但不动 / 不产出
+## Tasks exist but nothing moves / no output
 
-- 看信息页的 EU/t 与能源仓储能：**能源仓可能没电**；
-- 能源仓电压/电流撑不起配方 EU/t 时，任务根本不会创建（AE 会退回输入）；
-- 并行额度被同电压的其它处理类型占满时，新任务会排队等待；
-- 在线时长 = 超频后的时长 × 保底批次 N，保底样板本来就要跑 N 次。
+- Check EU/t and the hatch buffer on the info tab: the **hatch may be empty**;
+- If the hatch voltage/current cannot supply the recipe's EU/t, no task is created at all (AE2 refunds the inputs);
+- When the parallel budget at that voltage is taken by another process type, new tasks queue up;
+- Duration = overclocked duration × guaranteed batch N; guaranteed patterns really do run N times.
 
-## 结构破坏后材料没了
+## Materials vanished after the structure broke
 
-这是刻意行为：结构失效时运行中的任务被取消、**输入不退**，但**离线缓存里的产物保留**。
-如果你刚拆过监控器，样板会掉落在监控器位置，记得捡。
+This is deliberate: running tasks are cancelled on structure loss and **inputs are not refunded**, but
+**products in the offline buffer are kept**. If you just broke the monitor, stored patterns drop at its
+position — remember to pick them up.
 
-## 切换按钮没反应
+## The switch button does nothing
 
-- 只在**输出槽里是矩阵样板**时生效，且终端必须处于处理模式；
-- 只有 `OR` 概率逻辑下的概率副产物能计算保底，其它情况会退回第一样板（看起来像没变）；
-- 目标产物在配方里出现多次、或产物数量与配方标称值不一致时也会退回；
-- 旧版本样板先重新编码再切换。
+- It only applies when the **output slot holds a matrix pattern** and the terminal is in processing mode;
+- Only chance byproducts under `OR` logic can be guaranteed; anything else falls back to the first pattern
+  (which looks like nothing happened);
+- If the target output appears multiple times in the recipe, or its amount differs from the recipe's nominal
+  value, it also falls back;
+- Re-encode old-version patterns before switching.
 
-## 版本不匹配
+## Version mismatch
 
-客户端与服务端必须同一版本（协议 v13）。混用会直接连不上，这不是 bug。
+Client and server must run the same version (protocol v13). Mixing them simply refuses the connection — that
+is not a bug.

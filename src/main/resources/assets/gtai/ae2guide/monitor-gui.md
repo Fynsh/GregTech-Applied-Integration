@@ -1,6 +1,6 @@
 ---
 navigation:
-  title: 监控器与界面
+  title: Monitor and GUI
   position: 50
   icon: advanced_matrix_monitor_core
 item_ids:
@@ -8,73 +8,78 @@ item_ids:
   - gtai:advanced_matrix_monitor_core_extend
 ---
 
-# 监控器与界面
+# Monitor and GUI
 
-**右击任意矩阵框架或矩阵玻璃**打开界面。未成型时右键不会打开（也不会挡住正常放置方块），
-所以先拼好结构再来。
+**Right-click any matrix frame or matrix glass** to open the UI. It does not open while the structure is
+unformed (and does not swallow normal block placement), so finish the build first.
 
-界面分两个页签，点左侧标签或按 `Tab` 切换。
+There are two tabs; click the labels on the left or press `Tab` to switch.
 
-## 信息页（只对扩展监控器开放）
+## Info tab (extended monitors only)
 
 <ItemImage id="advanced_matrix_monitor_core_extend" scale="2" />
 
-扩展监控器（`_extend`）才有信息页；普通监控器切过去只会看到一行提示。信息页从上到下依次是：
+Only the extended monitor (`_extend`) has an info tab; a plain monitor just shows a one-line hint. From
+top to bottom the tab shows:
 
-| 分区 | 内容 |
+| Section | Content |
 | --- | --- |
-| AE 网络 | 是否已接入、频道使用（实际/需求）、频道节点数、框架端口数 |
-| 样板供应器 | 等价数量、可用数量、样板槽使用情况、过载数量 |
-| 处理核心 | 按「处理类型 + 电压」列出，运行中/总额度，超限的单独列出 |
-| 速度核心 | 按电压列出，已占用/总数 |
-| 变压器 | 每种电压的变压器数量、是否有有源变压器 |
-| 超净间 | 是否存在、是否可用、过滤器类型与数量 |
-| 运行状态 | 任务数（运行/暂停）、EU/t、能源仓储能、离线缓存条目、并行与速度核心占用 |
+| AE network | Connected or not, channel usage (linked/required), channel nodes, frame ports |
+| Pattern providers | Equivalents, available equivalents, slot usage, overloaded count |
+| Processing cores | Listed per "process + voltage", running / total budget, over-limit entries separated |
+| Speed cores | Listed per voltage, occupied / total |
+| Transformers | Count per voltage, whether an active transformer is present |
+| Cleanroom | Present, usable, filter type and counts |
+| Runtime | Tasks (running/paused), EU/t, hatch buffer, offline buffer entries, parallel and speed-core usage |
 
-运行状态每 10 tick 刷新一次；结构和库存变化会立即刷新。这样打开界面时不会因为每 tick
-重建整棵信息树而卡顿。
+Runtime data refreshes every 10 ticks; structure and inventory changes refresh immediately. This keeps
+opening the UI from rebuilding the whole info tree every tick.
 
-## 样板页
+## Pattern tab
 
-样板页是矩阵的**唯一存储位置**：9 列 × 4 行可见槽位，右侧滚动条翻页。
-容量 = 结构里样板供应器等价数量 × 每核心槽数（默认 9）：
+The pattern tab is the matrix's **only** storage: 9 columns × 4 visible rows, with a scrollbar on the right.
+Capacity = pattern provider equivalents × slots per core (default 9):
 
-| 结构里的供应器 | 样板容量 |
+| Providers in the structure | Pattern capacity |
 | --- | --- |
-| 1 个普通 | 9 |
-| 1 个扩展（等价 2） | 18 |
-| 3 个普通 | 27 |
+| 1 normal | 9 |
+| 1 extended (equivalent 2) | 18 |
+| 3 normal | 27 |
 
-规则：
+Rules:
 
-- 只能放**本族**的编码样板（组装矩阵只能放组装编码样板，其它族会被槽位拒绝）；
-- 槽位里的样板**固定保存 1 个**，不会叠加；
-- AE2 原生处理样板/合成样板不能放进矩阵；
-- JEI 编码出的样板会直接进终端输出槽，再手动放进监控器。
+- Only **this family's** encoded patterns go in (an assembly matrix only takes assembly patterns; other
+  families are rejected by the slot);
+- A slot **always holds exactly 1 pattern** — no stacking;
+- AE2 native processing/crafting patterns cannot go in;
+- Patterns encoded through JEI first land in the terminal's output slot; move them into the monitor yourself.
 
-## 红框：不可执行的样板
+## Red overlay: patterns that cannot run
 
-不可执行的样板槽会盖一层浅红色滤镜，并在提示里给出原因。常见原因：
+A slot whose pattern cannot run gets a light red overlay and a tooltip explaining why. Common reasons:
 
-| 提示 | 含义 |
+| Tooltip | Meaning |
 | --- | --- |
-| 矩阵尚未成型 | 结构没拼好，或还在重判 |
-| 不是矩阵编码样板 | 放了 AE2 原生样板 |
-| 样板与矩阵类型不符 | 族不匹配 |
-| 配方不存在或已失效 | 服务端找不到样板记录的配方 |
-| 矩阵不支持该处理类型 | 配方类型没有对应的处理核心类型 |
-| 缺少对应处理核心 | 结构里没有该处理类型的核心，或核心电压被过滤 |
-| 需要可用的超净间 | 配方要求超净间，但矩阵没有或不可用 |
-| 超净间类型不匹配 | 过滤器类型与配方要求不同 |
-| 矩阵电压等级不足 | 配方 EU 等级高于矩阵等级 |
-| 频道不足：该样板供应器核心已被过载 | 超出可用容量的槽位 |
-| 样板已过期：请重新编码 | 旧版本编码的样板，产物契约已变化 |
+| Matrix not formed | Structure incomplete, or currently being re-checked |
+| Not a matrix pattern | An AE2 native pattern was inserted |
+| Pattern does not match matrix type | Family mismatch |
+| Recipe missing or invalid | The recipe recorded by the pattern no longer exists on the server |
+| Matrix does not support this process | The recipe type has no matching processing-core type |
+| Missing matching processing core | No core of that process, or its voltage was filtered out |
+| Needs a usable cleanroom | The recipe requires a cleanroom and the matrix has none/one that is unusable |
+| Cleanroom type mismatch | Filter type differs from what the recipe wants |
+| Matrix voltage too low | Recipe EU tier is above the matrix level |
+| Not enough channels: this provider core is overloaded | Slot beyond the available capacity |
+| Pattern outdated: re-encode | Pattern from an older version; the output contract changed |
 
-这些判定只依赖**结构与配方**，不依赖电量和频道，所以不会因为断电而闪红。
+These decisions depend only on **structure and recipe**, never on energy or channels, so they do not
+flicker red when power drops.
 
-## 数据保存
+## Data persistence
 
-- 监控器把结构详情、样板库存、运行状态都写进自己的方块实体 NBT；
-- **拆掉监控器时，库存里的样板会掉落到世界**，不会随方块消失；
-- 结构失效后数据保留 600 tick；保留期结束前重新拼好可以继续用，结束后才清空（清空前同样掉落样板）；
-- 结构详情**不进入方块更新包**，客户端不会因为结构很大而收到巨大同步包。
+- The monitor writes structure details, pattern inventory and runtime state into its block-entity NBT;
+- **Breaking the monitor drops the stored patterns into the world** — they never vanish with the block;
+- After the structure breaks, data is kept for 600 ticks; rebuild in time and it keeps working, otherwise it
+  is cleared (patterns are dropped first);
+- Structure details **never enter the block-update packet**, so clients do not receive a huge sync payload
+  for big structures.

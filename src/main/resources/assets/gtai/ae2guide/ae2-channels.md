@@ -1,89 +1,94 @@
 ---
 navigation:
-  title: AE2 接入与频道
+  title: AE2 Connection and Channels
   position: 40
   icon: matrix_frame
 item_ids:
   - gtai:matrix_pattern_provider_core
 ---
 
-# AE2 接入与频道
+# AE2 Connection and Channels
 
-矩阵在 AE2 里看起来像「一堆样板供应器 + 一个样板消费者」。接入方式只有一条：
-**把线缆接到任意矩阵框架上**。
+To AE2 a matrix looks like "a pile of pattern providers plus one pattern consumer". There is exactly one
+way to connect it: **run a cable into any matrix frame**.
 
-## 只有框架能接
+## Only frames accept a connection
 
-| 方块 | 能接线缆？ |
+| Block | Accepts a cable? |
 | --- | --- |
-| 矩阵框架（含超净框架） | **能**，每个贴线缆的面都是一个端口 |
-| 矩阵玻璃 | 不能 |
-| 各种核心、变压器、超净间、过滤器 | 不能 |
+| Matrix frame (including cleanroom frame) | **Yes** — every face a cable touches becomes a port |
+| Matrix glass | No |
+| Cores, transformers, cleanroom, filters | No |
 
-玻璃没有方块实体，所以 AE2 根本查不到它的节点。想让某面接线，就用框架。
+Glass has no block entity, so AE2 cannot even query a node for it. If you want a face to connect, use a frame.
 
 <div class="notification is-info">
-  同一块框架的不同面各自独立：一根线缆贴在北面、另一根贴在东面，会得到两个端口。
-  框架之间不会互相连成节点网，只有真正贴上来的线缆/总线才算端口。
+  Different faces of the same frame are independent: a cable on the north face and another on the east
+  face give you two ports. Frames never link to each other — only cables/buses that actually touch a face
+  count as a port.
 </div>
 
-## 频道是怎么算的
+## How channels are counted
 
-需求频道 = 基础频道 + 每个样板供应器核心的频道 × 样板供应器等价数量。
+Required channels = base channels + channels per pattern provider core × pattern provider equivalents.
 
-| 配置项 | 含义 | 默认 |
+| Config | Meaning | Default |
 | --- | --- | --- |
-| `channels.base` | 矩阵固定占用的频道 | 1 |
-| `channels.perPatternProviderCore` | 每个等价样板供应器占用的频道 | 1 |
+| `channels.base` | Channels always consumed by the matrix | 1 |
+| `channels.perPatternProviderCore` | Channels per equivalent pattern provider | 1 |
 
-也就是说，一座只有 1 个样板供应器的矩阵要 2 个频道。
+So a matrix with a single pattern provider needs 2 channels.
 
-监控器侧会为每一项需求创建一个**频道节点**（不占世界空间）；框架端口负责把网络里的频道
-引进来。端口本身**不消耗频道**，它只是入口。
+For each unit of demand the monitor creates a **channel node** (not in the world); frame ports only feed
+network channels into the matrix. Ports themselves **cost no channels** — they are entrances.
 
-关键点：
+Key points:
 
-1. **矩阵不会因为频道不足拒绝连接**。AE 给多少频道，矩阵就按多少频道算可用产能；
-2. 实际链接数按 `node.isActive()` 统计——断电、离线线缆不算「已接入」；
-3. 每个框架端口按 **32 频道**（密集线缆容量）参与分配，频道节点会按端口容量分块挂载，
-   而不是所有节点都挂在同一个口上。
+1. **A matrix never refuses to connect because of a channel shortage.** Whatever AE2 grants is what the
+   matrix counts as capacity;
+2. Real links are counted via `node.isActive()` — unpowered or disconnected cables do not count as connected;
+3. Each frame port takes part with **32 channels** (dense cable capacity), and channel nodes are attached
+   in blocks per port instead of all hanging off one port.
 
-## 频道不足会怎样
+## What a channel shortage does
 
-频道不足**不会**让样板消失，只会让超出容量的槽位变成「过载」：
+A shortage **does not** make patterns disappear; it only marks the slots beyond capacity as "overloaded":
 
-- **总容量** = 结构里样板供应器等价数量 × 每核心槽数（`patternStorage.slotsPerProvider`）；
-- **可用容量** = 实际分配到频道的等价数量 × 每核心槽数；
-- 总容量决定样板**存在哪里**（9×N 个槽）；
-- 可用容量决定**能对 AE 暴露多少**；
-- 超出的槽位标记为 `过载`，样板仍在库存中，补足频道后自动恢复，不需要重新编码。
+- **Total capacity** = pattern provider equivalents in the structure × slots per core (`patternStorage.slotsPerProvider`);
+- **Available capacity** = equivalents that actually got channels × slots per core;
+- Total capacity decides **where patterns live** (9×N slots);
+- Available capacity decides **how many are exposed to AE**;
+- Slots beyond it are marked `overloaded`; the patterns stay stored and recover automatically once channels
+  return — no re-encoding needed.
 
-这条设计的意图：频道不足体现为**产能下降**，而不是「整台机器罢工」或「样板全丢」。
+The intent: a channel shortage shows up as **reduced throughput**, not as a dead machine or lost patterns.
 
 <div class="notification is-warning">
-  刚重进世界、刚重接线时，AE 的路径可能还没算完，链接数会短暂为 0。
-  这段时间矩阵不会判定过载，避免界面整片标红；等链路就绪后下一次重算会自动恢复。
+  Just after a world reload or a rewire, AE2 may not have finished pathing, so the link count can be 0 for
+  a moment. The matrix does not judge overload during that window (which would paint the whole UI red); the
+  next recalculation restores it automatically.
 </div>
 
-## 链路恢复
+## Recovering the link
 
-矩阵在下面几种情况会主动「催」AE 重新发现它：
+The matrix actively nudges AE2 to rediscover it:
 
-- 结构成型 / 形状变化时，整座外壳向六个方向发一次方块更新，让已有线缆重新查询框架端口；
-- 重进世界、区块加载后延迟 20/60/200 tick 各尝试一次修复；
-- 成型后每 20 tick 兜底刷新一次实际链接数。
+- On formation / shape changes it sends a block update in all six directions from every shell block, so
+  existing cables re-query the frame ports;
+- After a world reload or chunk load it retries at 20/60/200 ticks;
+- Once formed it refreshes the real link count every 20 ticks as a fallback.
 
-所以「先放线缆再搭矩阵」「先搭矩阵再接线缆」两种顺序都能正常工作。
+That is why both "cable first, matrix later" and "matrix first, cable later" work.
 
-## 在界面里看状态
+## Watching it in the UI
 
-扩展监控器的「信息」页会显示：
+The extended monitor's "Info" tab shows:
 
-| 项 | 含义 |
+| Item | Meaning |
 | --- | --- |
-| AE 网络 | 是否已真正接入并可用 |
-| 频道使用 | 实际链接 / 需求 |
-| 频道节点 | 已创建的节点数 |
-| 框架端口 | 已接入的端口数 |
+| AE network | Whether the matrix is truly connected and operational |
+| Channel usage | Linked / required |
+| Channel nodes | Nodes created |
+| Frame ports | Ports actually connected |
 
-非扩展监控器没有信息页，只能通过 AE2 自己的线缆颜色/网络工具观察。
+Plain monitors have no info page; use AE2's own cable colors or network tool instead.

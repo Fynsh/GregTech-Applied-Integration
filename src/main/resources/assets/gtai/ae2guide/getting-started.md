@@ -1,6 +1,6 @@
 ---
 navigation:
-  title: 快速开始
+  title: Getting Started
   position: 10
   icon: matrix_frame
 item_ids:
@@ -8,22 +8,24 @@ item_ids:
   - gtai:matrix_glass
 ---
 
-# 快速开始
+# Getting Started
 
-从零到「AE 下单、矩阵产出」一共八步。整套流程只需要组装机 + AE2 + 一个 HV 以上的能源仓。
+Eight steps from nothing to "order in AE2, matrix produces". The whole chain only needs an assembler,
+AE2 and one energy hatch of HV or higher.
 
-## 1. 做组件
+## 1. Make components
 
 <ItemImage id="integration_component" scale="2" float="left" />
 
-**应用集成组件** 是整条产业链的种子：AE2 的运算/逻辑/工程处理器各 1 + 湮灭核心 +
-成型核心 + 5 个福鲁伊克斯水晶，一次产出 5 个。
+The **Applied Integration Component** is the seed of the entire chain: one AE2 calculation, logic and
+engineering processor each, plus an annihilation core, a formation core and 5 fluix crystals — 5
+components per craft.
 
-<RecipeFor id="gtai:integration_component" fallbackText="配方：组装机 30 EU/t，见 JEI" />
+<RecipeFor id="gtai:integration_component" fallbackText="Recipe: assembler, 30 EU/t — see JEI" />
 
 <br clear="all" />
 
-## 2. 做框架与玻璃
+## 2. Make frames and glass
 
 <Row>
   <ItemImage id="matrix_frame" scale="1.5" />
@@ -31,23 +33,25 @@ item_ids:
   <ItemImage id="matrix_glass" scale="1.5" />
 </Row>
 
-组件 + 铝框架 + 聚乙烯（或 PVC）→ 矩阵框架；组件 + 钢化玻璃 + 聚乙烯 → 矩阵玻璃。
-超净框架/超净玻璃用不锈钢框架与 GT 超净玻璃做，用于需要超净间的配方。
+Component + aluminium frame + polyethylene (or PVC) gives matrix frames; component + tempered glass +
+polyethylene gives matrix glass. Cleanroom frames and glass are made from stainless steel frames and
+GT cleanroom glass, for recipes that demand a cleanroom.
 
-## 3. 选族（染色）
+## 3. Pick a family (dye the frames)
 
-框架本身不带族。用 AE2 的**光通染色球**给通用框架染色，得到四族框架之一：
+Frames carry no family on their own. Dye a generic frame with an AE2 **lumen paint ball** to get one of
+the four family frames:
 
-| 染色球 | 得到 |
+| Paint ball | Result |
 | --- | --- |
-| 绿色 | 组装矩阵框架 |
-| 黄绿色 | 电路组装矩阵框架 |
-| 青色 | 材料矩阵框架 |
-| 蓝色 | 流体材料矩阵框架 |
+| Green | Assembly Matrix Frame |
+| Lime | Circuit Assembly Matrix Frame |
+| Cyan | Material Matrix Frame |
+| Blue | Fluid Material Matrix Frame |
 
-超净框架同理（染色后得到对应族的超净框架）。染色是**工作台无序合成**，不消耗组装机。
+Cleanroom frames work the same way. Dyeing is a **shapeless crafting recipe**, it does not use the assembler.
 
-## 4. 做核心
+## 4. Make the cores
 
 <ItemGrid>
   <ItemIcon id="empty_matrix_core" />
@@ -57,14 +61,14 @@ item_ids:
   <ItemIcon id="hv_matrix_transformer" />
 </ItemGrid>
 
-一切核心都是「空核心 + 一台对应机器/卡」：
+Every core is "empty core + one matching machine/card":
 
-- **处理核心**：空核心 + 对应 GT 机器（组装机、研磨机、切割机……），决定矩阵能做什么；
-- **样板供应器核心**：空核心 + AE2 样板供应器，决定能存多少样板；
-- **速度核心**：空核心 + AE2 速度卡 + 同电压能源仓，缩短单个任务的时长；
-- **变压器**：空核心 + GT 变压器，参与低电压核心的升压链。
+- **Processing core**: empty core + the matching GT machine (assembler, macerator, cutter, …) — decides what the matrix can do;
+- **Pattern provider core**: empty core + an AE2 pattern provider — decides how many patterns fit;
+- **Speed core**: empty core + an AE2 speed card + a hatch of the same tier — shortens a single task;
+- **Transformer**: empty core + a GT transformer — part of the boost chain for low-tier cores.
 
-## 5. 做监控器
+## 5. Make a monitor
 
 <ItemGrid>
   <ItemIcon id="basic_matrix_monitor_core" />
@@ -73,40 +77,42 @@ item_ids:
   <ItemIcon id="ultimate_matrix_monitor_core" />
 </ItemGrid>
 
-空核心 + 该等级材料框架 + 组件 + 该等级 GT 传感器。**监控器等级就是矩阵等级上限**：
+Empty core + a frame of that tier's material + a component + the matching GT sensor. **The monitor tier is
+the matrix level cap**:
 
-| 监控器 | 材料框架 | 最高电压 |
+| Monitor | Material frame | Max voltage |
 | --- | --- | --- |
-| 基础 | 不锈钢 | HV |
-| 高级 | 钛 | EV |
-| 精英 | 钨钢 | IV |
-| 终极 | HSS-S | LuV |
+| Basic | Stainless Steel | HV |
+| Advanced | Titanium | EV |
+| Elite | Tungsten Steel | IV |
+| Ultimate | HSS-S | LuV |
 
-监控器还分**普通**与**扩展**两种：扩展监控器多一个「信息」页签（见 [监控器与 GUI](monitor-gui.md)）。
-扩展版用 AE2 的查看单元升级。
+Monitors come in **plain** and **extended** variants; the extended one adds an "Info" tab (see
+[Monitor and GUI](monitor-gui.md)) and is crafted with an AE2 view cell.
 
-## 6. 搭结构（最小 4×4×4）
+## 6. Build the structure (4×4×4 minimum)
 
-最小可用结构是 **4×4×4**，内部正好 8 格：
+The smallest working structure is **4×4×4**, which has exactly 8 interior blocks:
 
-- 外壳：24 个框架/玻璃，其中**一个 HV 以上能源输入仓**；
-- 内部 8 格：1 个监控器 + 1 个样板供应器核心 + 1 个处理核心 + 5 个空核心；
-- 8 个顶点必须是族框架（不能是能源仓、不能是玻璃）。
+- Shell: 24 frames/glass, including **one energy input hatch of HV or higher**;
+- Interior (8): 1 monitor + 1 pattern provider core + 1 processing core + 5 empty cores;
+- All 8 corners must be family frames (no hatch, no glass).
 
 <div class="notification is-info">
-  结构允许你把内部填满任意矩阵方块，但至少要有 1 个监控器与 1 个处理核心才能干活。
-  详细规则见 [结构规则](structure.md)。
+  You may fill the interior with any matrix blocks, but you need at least 1 monitor and 1 processing
+  core to do work. Full rules: [Structure Rules](structure.md).
 </div>
 
-## 7. 接 AE
+## 7. Hook up AE2
 
 <ItemImage id="ae2:fluix_glass_cable" scale="1.5" />
 
-把 AE2 线缆（或总线）接到**任意矩阵框架**上即可；玻璃和核心接不了。接好后框架会成为
-AE 网络端口，监控器按频道预算入网。频道数不够时矩阵仍能运行，只是超出的样板槽会被标记为
-「过载」——细节见 [AE2 接入与频道](ae2-channels.md)。
+Run an AE2 cable (or bus) into **any matrix frame**; glass and cores cannot accept a connection. The frame
+then acts as a grid port and the monitor joins the network within its channel budget. If channels are
+short the matrix still runs, but the slots beyond the available capacity are marked "overloaded" — see
+[AE2 Connection and Channels](ae2-channels.md).
 
-## 8. 编码样板
+## 8. Encode patterns
 
 <ItemGrid>
   <ItemIcon id="assembly_processing_pattern" />
@@ -115,10 +121,11 @@ AE 网络端口，监控器按频道预算入网。频道数不够时矩阵仍�
   <ItemIcon id="fluid_material_processing_pattern" />
 </ItemGrid>
 
-在 AE2 样板编码终端里，对任意 GT 配方点 JEI 的「编写样板」，会生成对应族的**编码样板**，
-塞进监控器的样板槽即可。产物和概率副产物怎么处理，见 [样板与概率副产物](patterns.md)。
+In an AE2 pattern encoding terminal, press JEI's "encode pattern" on any GT recipe: you get an **encoded
+pattern** of the matching family. Drop it into a monitor slot. Outputs and chance byproducts are covered
+in [Patterns and Chance Byproducts](patterns.md).
 
 <div class="notification is-success">
-  到这里已经能跑了：在 AE2 里下单，矩阵会自己选核心、耗电、结算产物。
-  剩下的只是把并行、速度和超频调到满意。
+  That is already enough to run: order in AE2 and the matrix picks a core, spends EU and resolves the
+  outputs. Everything else is tuning parallelism, speed and overclocking.
 </div>

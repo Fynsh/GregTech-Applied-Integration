@@ -1,6 +1,6 @@
 ---
 navigation:
-  title: 配方执行器
+  title: Recipe Executor
   position: 70
   icon: hv_assembly_matrix_processing_core
 item_ids:
@@ -8,100 +8,105 @@ item_ids:
   - gtai:hv_matrix_speed_core
 ---
 
-# 配方执行器
+# Recipe Executor
 
-执行器负责把「AE 推过来的一条样板」变成一次真实的 GT 配方运行：选核心、分配速度核心、
-摇产物、每 tick 扣电、完成时把产物送回 ME。
+The executor turns "one pattern pushed by AE" into a real GT recipe run: pick a core, hand out speed cores,
+roll the outputs, drain EU every tick and return the products to the ME network.
 
-## 一条任务的一生
+## Life of a task
 
-1. AE 下单，`pushPattern` 被调用（输入此时已从网络扣除）；
-2. 按样板查槽位、取执行计划（配方、时长、EU/t、处理类型）；
-3. 选核心电压（从最高电压往下找第一个还有并行额度的核心）；
-4. 分配速度核心（按电压严格匹配）；
-5. 摇产物（GT 真实概率逻辑）并写进任务；
-6. 每 tick 扣电、推进进度；
-7. 完成：产物先入 ME，装不下的进离线缓存。
+1. AE orders; `pushPattern` is called (inputs were already extracted from the network);
+2. The slot is resolved and the execution plan is loaded (recipe, duration, EU/t, process type);
+3. A core voltage is chosen (highest first that still has parallel budget);
+4. Speed cores are assigned (strictly matched by voltage);
+5. Outputs are rolled with GT's real chance logic and stored in the task;
+6. Every tick the task pays EU and advances;
+7. On completion the products go to the ME network first, leftovers into the offline buffer.
 
-几点值得注意：
+Worth knowing:
 
-- **产物在任务建立时就摇好**并写进 NBT，读档不会重新摇一次，玩家看到的「中没中」是稳定的；
-- 输入由 AE 在调用前扣除，执行器不持有输入；
-- 如果配方 EU/t 超过「能源仓输入电压 × 输入电流」，任务**直接拒绝创建**，
-  避免出现「AE 已扣料但永远跑不完」的死局。
+- **Outputs are rolled when the task is created** and saved to NBT, so a reload does not re-roll — what the
+  player saw is what they get;
+- Inputs were extracted by AE before the call; the executor never holds them;
+- If a recipe's EU/t exceeds "hatch input voltage × input current", the task is **refused outright**, avoiding
+  the "AE already took the materials but it can never finish" dead end.
 
-## 并行
+## Parallelism
 
-并行由处理核心提供，但有两层上限：
+Parallelism comes from processing cores, with two caps:
 
-| 配置 | 默认 | 含义 |
+| Config | Default | Meaning |
 | --- | --- | --- |
-| `parallelPerProcessingCore` | 2 | 每个等价处理核心提供 2 并行 |
-| `maxParallelPerVoltage` | 16 | **同一电压**下所有处理类型共享 16 并行 |
-| `maxConcurrentTasks` | 64 | 整座矩阵同时运行的任务上限 |
+| `parallelPerProcessingCore` | 2 | 2 parallel per equivalent processing core |
+| `maxParallelPerVoltage` | 16 | **Per voltage tier**, shared by all process types |
+| `maxConcurrentTasks` | 64 | Total concurrently running tasks per matrix |
 
-同一电压下如果有多种处理类型的核心，16 并行按核心数量**按比例分配**，余数依次补齐；
-分不到额度的核心在信息页里显示为超限，不参与计算。
+If one voltage tier has several process types, the 16 parallel are **split proportionally** to core counts,
+with the remainder filled in order; cores that get no budget show up as over-limit on the info tab and are
+not counted.
 
-## 超频
+## Overclocking
 
-用高电压核心跑低电压配方时，按 GT 标准超频：
+Running a low-tier recipe on a high-tier core follows GT standard overclocking:
 
-| 项 | 计算方式 |
+| Item | Calculation |
 | --- | --- |
-| 超频级数 | 核心电压等级 − 配方等级 |
-| EU/t | 配方 EU/t × 4 的超频级数次方 |
-| 时长 | 配方时长 × 0.5 的超频级数次方 |
+| Overclock levels | core voltage tier − recipe tier |
+| EU/t | recipe EU/t × 4 to the power of the overclock levels |
+| Duration | recipe duration × 0.5 to the power of the overclock levels |
 
-核心电压低于配方等级时**不能**运行该配方（样板会显示「电压等级不足」）。
-核心选择逻辑是**从最高电压往下找第一个还有并行额度的核心**，所以高电压核心会优先被占用。
+A core below the recipe tier **cannot** run it (the pattern shows "voltage too low"). Core selection goes
+**from the highest voltage down to the first core with parallel budget**, so high-tier cores are claimed first.
 
-## 速度核心
+## Speed cores
 
 <Row>
   <ItemImage id="hv_matrix_speed_core" scale="1.5" />
   <ItemImage id="hv_matrix_speed_core_extend" scale="1.5" />
 </Row>
 
-- 每座矩阵的速度核心**按电压严格匹配**：LV 速度核心只能加速 LV 核心上的任务；
-- 每个任务最多分配 `maxSpeedCoresPerTask`（默认 2）个；
-- 每个等价速度核心减少 `speedCoreReduction`（默认 25%）的时长，最多减到 5% 的兜底；
-- 速度核心在任务开始时占用、结束时释放，信息页会显示「已占用 / 总数」；
-- 最终时长有下限 `minDurationTicks`（默认 1 tick）。
+- Speed cores are **strictly matched by voltage**: an LV speed core only speeds up tasks on LV cores;
+- Each task gets at most `maxSpeedCoresPerTask` (default 2);
+- Each equivalent speed core removes `speedCoreReduction` (default 25%) of the duration, down to a 5% floor;
+- Speed cores are claimed when a task starts and released when it ends; the info tab shows "occupied / total";
+- Final duration has a lower bound of `minDurationTicks` (default 1 tick).
 
-## 断电
+## Power loss
 
-每个 tick 只解析一次能源仓，然后按顺序给任务扣电。某个任务付不起电时：
+Each tick the hatch is resolved once, then tasks pay EU in order. When a task cannot pay:
 
-| `runtime.onPowerLoss` | 行为 |
+| `runtime.onPowerLoss` | Behaviour |
 | --- | --- |
-| `RESET_PROGRESS`（默认） | 暂停任务、**进度清零**、保留输入与速度核心；来电后从头开始 |
-| `CONSUME_INPUTS` | 直接取消任务并**吞掉输入** |
+| `RESET_PROGRESS` (default) | Pause the task, **reset progress**, keep inputs and speed cores; restart from scratch when power returns |
+| `CONSUME_INPUTS` | Cancel the task outright and **void the inputs** |
 
-暂停中的任务在信息页里单独计数，并且不会继续占用并行额度之外的资源。
+Paused tasks are counted separately on the info tab and hold no resources beyond the parallel budget they
+already claimed.
 
-## 产物与离线缓存
+## Outputs and the offline buffer
 
 <ItemImage id="ae2:drive" scale="1.5" />
 
-任务完成时先尝试把产物塞进 ME 网络：
+On completion the products are inserted into the ME network first:
 
-- 装得下的部分直接入网；
-- 装不下（AE 断开、存储满）的部分进入**离线缓存**；
-- 缓存按「不同物品/流体条目」计数，上限 `outputBufferEntries`（默认 64）；
-- 每 20 tick 在 AE 可用时尝试回灌一次；
-- 缓存满了以后：**物品掉落到监控器位置**，流体直接销毁（没有对应掉落物）。
+- What fits goes straight in;
+- What does not fit (AE2 disconnected, storage full) goes into an **offline buffer**;
+- The buffer counts **distinct item/fluid entries**, capped by `outputBufferEntries` (default 64);
+- Every 20 ticks it tries to drain into AE2 while the network is available;
+- When the buffer is full: **items drop at the monitor's position**, fluids are voided (no drop exists).
 
-## 结构被破坏
+## When the structure breaks
 
-结构一旦失效，运行中的任务**立即取消，输入不退**（按「结构破坏吞材料」处理），
-但**离线缓存里的产物保留**，等结构恢复或数据清理时再处理。
+As soon as the structure becomes invalid, running tasks are **cancelled immediately and inputs are not
+refunded** (structure damage eats materials), but **products in the offline buffer are kept** until the
+structure recovers or the data is cleared.
 
 <div class="notification is-warning">
-  这是刻意的设计：AE 已经把材料扣走，矩阵在结构破坏时不退款，
-  以免出现「拆了重建白赚材料」的漏洞。
+  This is deliberate: AE2 already took the materials, so the matrix does not refund on structure damage —
+  otherwise breaking and rebuilding would be a free material duplication trick.
 </div>
 
-## 关掉执行器
+## Disabling the executor
 
-`runtime.enabled = false` 时矩阵只存样板、不向 AE 暴露任何样板，适合只想要「样板仓库」的场合。
+With `runtime.enabled = false` the matrix only stores patterns and exposes none to AE2 — handy when you
+just want a pattern warehouse.

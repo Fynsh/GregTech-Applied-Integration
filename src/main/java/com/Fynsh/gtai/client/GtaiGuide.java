@@ -33,6 +33,14 @@ public final class GtaiGuide {
     /** 指南内容目录：{@code assets/gtai/ae2guide/}。 */
     public static final String CONTENT_FOLDER = "ae2guide";
 
+    /**
+     * 默认语言：根目录的页面按 {@code en_us} 处理，其它语言放在 {@code ae2guide/_<lang>/} 下。
+     *
+     * <p>目前提供 {@code en_us}（根目录）与 {@code zh_cn}（{@code _zh_cn/}）两套；
+     * 玩家语言没有对应翻译时回退到默认语言。</p>
+     */
+    public static final String DEFAULT_LANGUAGE = "en_us";
+
     /** 起始页 id：{@code gtai:index.md}。 */
     public static final ResourceLocation START_PAGE = GTAIMod.id("index.md");
 
@@ -53,9 +61,11 @@ public final class GtaiGuide {
         try {
             guide = Guide.builder(GUIDE_ID)
                     .folder(CONTENT_FOLDER)
+                    .defaultLanguage(DEFAULT_LANGUAGE)
                     .startPage(START_PAGE)
                     .build();
-            LOGGER.info("Registered GuideME guide {} (content folder {})", GUIDE_ID, CONTENT_FOLDER);
+            LOGGER.info("Registered GuideME guide {} (content folder {}, default language {})",
+                    GUIDE_ID, CONTENT_FOLDER, DEFAULT_LANGUAGE);
         } catch (RuntimeException e) {
             // 指南是附加内容：登记失败不应阻止模组其它功能
             LOGGER.error("Failed to register the GuideME guide {}", GUIDE_ID, e);

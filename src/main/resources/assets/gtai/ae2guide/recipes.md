@@ -1,108 +1,108 @@
 ---
 navigation:
-  title: 配方链
+  title: Recipe Chain
   position: 90
   icon: extension_upgrade
 item_ids:
   - gtai:extension_upgrade
 ---
 
-# 配方链
+# Recipe Chain
 
-除染色、扩展升级与指南书外，**所有配方都在 GT 组装机里**（30 EU/t，200 tick，
-监控器 400 tick）。下面按「从种子到成品」的顺序列出。
+Except for dyeing, the extension upgrade and the guide book, **every recipe is made in a GT assembler**
+(30 EU/t, 200 ticks; monitors take 400 ticks). Listed from the seed upwards.
 
 <div class="notification is-info">
-  GT 配方不会出现在本指南的 `RecipeFor` 标签里（自定义配方类型需要额外适配），
-  用 JEI 查本模组物品即可看到完整配方。
+  GT recipes do not show up in this guide's `RecipeFor` tag (custom recipe types need extra support);
+  look up this mod's items in JEI for the full recipes.
 </div>
 
-## 种子：应用集成组件
+## Seed: Applied Integration Component
 
 <ItemImage id="integration_component" scale="2" float="left" />
 
-| 输入 | 数量 |
+| Input | Amount |
 | --- | --- |
-| AE2 运算处理器 | 1 |
-| AE2 逻辑处理器 | 1 |
-| AE2 工程处理器 | 1 |
-| AE2 湮灭核心 | 1 |
-| AE2 成型核心 | 1 |
-| 福鲁伊克斯水晶 | 5 |
+| AE2 calculation processor | 1 |
+| AE2 logic processor | 1 |
+| AE2 engineering processor | 1 |
+| AE2 annihilation core | 1 |
+| AE2 formation core | 1 |
+| Fluix crystal | 5 |
 
-产出 **5 个组件**。
+Yields **5 components**.
 
 <br clear="all" />
 
-## 基础件
+## Basic parts
 
-| 产物 | 输入 | 产出 |
+| Output | Inputs | Yield |
 | --- | --- | ---: |
-| 空核心 | 1 组件 + 1 铝框架 + 144 mB 聚乙烯 | 2 |
-| 矩阵框架 | 1 组件 + 4 铝框架 + 1152 mB 聚乙烯（或 912 mB PVC） | 4 |
-| 矩阵玻璃 | 1 组件 + 8 钢化玻璃 + 1152 mB 聚乙烯（或 912 mB PVC） | 8 |
-| 超净框架 | 1 组件 + 4 不锈钢框架 + 24 聚乙烯薄膜 + 1152 mB 混凝土 | 4 |
-| 超净玻璃 | 1 组件 + 8 GT 超净玻璃 | 8 |
+| Empty core | 1 component + 1 aluminium frame + 144 mB polyethylene | 2 |
+| Matrix frame | 1 component + 4 aluminium frames + 1152 mB polyethylene (or 912 mB PVC) | 4 |
+| Matrix glass | 1 component + 8 tempered glass + 1152 mB polyethylene (or 912 mB PVC) | 8 |
+| Cleanroom frame | 1 component + 4 stainless steel frames + 24 polyethylene foil + 1152 mB concrete | 4 |
+| Cleanroom glass | 1 component + 8 GT cleanroom glass | 8 |
 
-聚乙烯与 PVC 两条线产出完全一样，选你手上有的那条即可。
+The polyethylene and PVC lines yield exactly the same output — use whichever you have.
 
-## 染色（工作台）
+## Dyeing (crafting table)
 
-通用框架 + 对应颜色的光通染色球 → 族框架（无序合成，超净框架同理）：
+Generic frame + the matching lumen paint ball gives a family frame (shapeless; cleanroom frames work the same):
 
-| 颜色 | 族 |
+| Colour | Family |
 | --- | --- |
-| 绿 | 组装 |
-| 黄绿 | 电路组装 |
-| 青 | 材料 |
-| 蓝 | 流体材料 |
+| Green | Assembly |
+| Lime | Circuit Assembly |
+| Cyan | Material |
+| Blue | Fluid Material |
 
-## 内部核心
+## Interior cores
 
-| 产物 | 输入 | 产出 |
+| Output | Inputs | Yield |
 | --- | --- | ---: |
-| 样板供应器核心 | 1 空核心 + 1 AE2 样板供应器 | 2 |
-| 速度核心（每电压） | 1 空核心 + 1 AE2 速度卡 + 1 同电压能源输入仓 | 2 |
-| 变压器（每电压） | 1 空核心 + 1 同电压 GT 变压器 | 1 |
-| 组装/电路组装/提取/固化/研磨处理核心 | 1 空核心 + 1 对应 GT 机器 | 1 |
-| 切削处理核心 | 1 空核心 + 切割机 + 车床 + 线材轧机 | 3 |
-| 成型处理核心 | 1 空核心 + 压模机 + 挤出机 + 压缩机 + 锻造锤 + 冲压机床 + 打包机 | 6 |
+| Pattern provider core | 1 empty core + 1 AE2 pattern provider | 2 |
+| Speed core (per voltage) | 1 empty core + 1 AE2 speed card + 1 hatch of the same tier | 2 |
+| Transformer (per voltage) | 1 empty core + 1 GT transformer of the same tier | 1 |
+| Assembly / circuit assembly / extracting / solidifying / macerating core | 1 empty core + 1 matching GT machine | 1 |
+| Cutting core | 1 empty core + cutter + lathe + wiremill | 3 |
+| Forming core | 1 empty core + extruder + bender + compressor + forge hammer + forming press + packer | 6 |
 
-机器的电压等级决定产出核心的电压等级（`lv_` 前缀的机器出 `lv_` 核心，依此类推）。
+The machine's tier decides the core's tier (an `lv_` machine yields an `lv_` core, and so on).
 
-## 监控器
+## Monitors
 
-| 产物 | 输入 |
+| Output | Inputs |
 | --- | --- |
-| 基础监控器 | 1 空核心 + 1 不锈钢框架 + 1 组件 + 1 HV 传感器 |
-| 高级监控器 | 1 空核心 + 1 钛框架 + 1 组件 + 1 EV 传感器 |
-| 精英监控器 | 1 空核心 + 1 钨钢框架 + 1 组件 + 1 IV 传感器 |
-| 终极监控器 | 1 空核心 + 1 HSS-S 框架 + 1 组件 + 1 LuV 传感器 |
+| Basic monitor | 1 empty core + 1 stainless steel frame + 1 component + 1 HV sensor |
+| Advanced monitor | 1 empty core + 1 titanium frame + 1 component + 1 EV sensor |
+| Elite monitor | 1 empty core + 1 tungsten steel frame + 1 component + 1 IV sensor |
+| Ultimate monitor | 1 empty core + 1 HSS-S frame + 1 component + 1 LuV sensor |
 
-**扩展监控器** = 对应监控器 + 1 AE2 查看单元（`ae2:view_cell`）。
+**Extended monitors** = the matching monitor + 1 AE2 view cell (`ae2:view_cell`).
 
-## 扩展升级与扩展核心
+## Extension upgrade and extended cores
 
 <ItemImage id="extension_upgrade" scale="2" float="left" />
 
-扩展升级是**工作台无序合成**：1 个福鲁伊克斯升级锻造模板 + 1 个组件。
+The extension upgrade is a **shapeless crafting recipe**: 1 fluix upgrade smithing template + 1 component.
 
-有了升级之后：
+With the upgrade in hand:
 
-| 产物 | 输入 |
+| Output | Inputs |
 | --- | --- |
-| 扩展样板供应器核心 | 1 升级 + 2 普通样板供应器核心 |
-| 扩展速度核心 | 1 升级 + 2 同电压普通速度核心 |
-| 扩展处理核心 | 1 升级 + 2 同电压同处理普通处理核心 |
+| Extended pattern provider core | 1 upgrade + 2 normal pattern provider cores |
+| Extended speed core | 1 upgrade + 2 normal speed cores of the same tier |
+| Extended processing core | 1 upgrade + 2 normal processing cores of the same tier and process |
 
 <br clear="all" />
 
-## 其它功能件
+## Other functional parts
 
-| 产物 | 输入 |
+| Output | Inputs |
 | --- | --- |
-| 集成超净间 | 1 组件 + 1 GT 超净间 |
-| 过滤器机械方块 | 1 组件 + 1 GT 过滤器外壳 |
-| 无菌过滤器机械方块 | 1 组件 + 1 GT 无菌过滤器外壳 |
-| 有源变压器 | 1 组件 + 1 GT 有源变压器 |
-| 应用集成指南 | 1 书 + 1 组件（工作台无序） |
+| Integrated cleanroom | 1 component + 1 GT cleanroom |
+| Filter casing | 1 component + 1 GT filter casing |
+| Sterile filter casing | 1 component + 1 GT sterile filter casing |
+| Active transformer | 1 component + 1 GT active transformer |
+| Applied Integration Guide | 1 book + 1 component (shapeless) |

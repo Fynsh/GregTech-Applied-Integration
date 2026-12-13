@@ -1,6 +1,6 @@
 ---
 navigation:
-  title: 结构规则
+  title: Structure Rules
   position: 20
   icon: assembly_matrix_frame
 item_ids:
@@ -10,65 +10,66 @@ item_ids:
   - gtai:matrix_sterile_filter_casing
 ---
 
-# 结构规则
+# Structure Rules
 
-矩阵是**轴对齐的实心长方体**，判定是纯几何 + 方块内容检查，没有「多方块预览」也不需要扳手。
-放置或拆除任意方块都会让附近的监控器自动重判一次。
+A matrix is an **axis-aligned solid cuboid**. Formation is pure geometry plus a block-content check —
+there is no multiblock preview and no wrench. Placing or breaking any block makes nearby monitors
+re-check the structure on their own.
 
-## 尺寸
+## Size
 
-| 项 | 值 |
+| Item | Value |
 | --- | --- |
-| 最小边长（含外壳） | 3 |
-| 最大边长（含外壳） | 16 |
-| 形状 | 长方体，1..3 轴长度可以不同 |
+| Minimum side length (shell included) | 3 |
+| Maximum side length (shell included) | 16 |
+| Shape | Cuboid; the three axis lengths may differ |
 
-尺寸在 `config/gtai-common.toml` 的 `multiBlock.minSize / maxSize` 里，默认 3..16。
+Sizes live in `config/gtai-common.toml` under `multiBlock.minSize / maxSize`, default 3..16.
 
-## 每一种位置允许什么
+## What each position accepts
 
-| 位置 | 允许的方块 |
+| Position | Allowed blocks |
 | --- | --- |
-| **顶点（8 个）** | 只能是**矩阵框架**；能源仓、玻璃、过滤器都不行 |
-| **棱（非顶点段）** | 矩阵框架 或 GT 能源输入仓 |
-| **普通表面** | 矩阵框架、矩阵玻璃、GT 能源输入仓、过滤器机械方块 |
-| **内部** | 任意矩阵内部方块（核心/变压器/超净间/空核心）；**必须实心**，不能留空气 |
+| **Corners (8)** | **Matrix frames only**; no hatch, glass or filter |
+| **Edges (non-corner)** | Matrix frame or GT energy input hatch |
+| **Flat faces** | Matrix frame, matrix glass, GT energy input hatch, filter casing |
+| **Interior** | Any matrix interior block (cores / transformers / cleanroom / empty cores); **must be solid**, no air |
 
-## 硬性条件
+## Hard requirements
 
-结构必须同时满足下面全部条件，否则不会成型：
+The structure only forms if all of these hold:
 
-1. **恰好 1 个 GT 能源输入仓**，且等级**至少 HV**（`lv`/`mv` 能源仓直接不成型）；
-2. **恰好 1 个矩阵监控器**，它在内部，提供矩阵等级；
-3. **外壳框架必须同族**——混用组装框架与材料框架不成型；
-4. **内部不得有空气**，也不能放外壳方块（框架/玻璃/过滤器）或能源仓；
-5. **超净间最多 1 个**；
-6. 处理核心的**处理类型必须属于该族**（见下表）。
+1. **Exactly one GT energy input hatch**, **HV or higher** (`lv`/`mv` hatches never form);
+2. **Exactly one matrix monitor**, inside the structure, providing the matrix level;
+3. **All shell frames share one family** — mixing assembly and material frames never forms;
+4. **No air inside**, and no shell blocks (frames / glass / filters) or hatches in the interior;
+5. **At most one cleanroom**;
+6. A processing core's **process type must belong to the family** (see below).
 
-## 族匹配
+## Family matching
 
-族由**外壳框架**唯一决定，其它方块只表达功能：
+The family is decided by the **shell frames** alone; the other blocks only express function:
 
-| 方块 | 是否带族 | 说明 |
+| Block | Carries a family? | Notes |
 | --- | --- | --- |
-| 矩阵框架 | 是 | 决定整座矩阵的族，必须同族 |
-| 矩阵玻璃 | 否 | 只表达普通/超净外观 |
-| 样板供应器核心 | 否 | 任何族都能用 |
-| 速度核心 | 否 | 任何族都能用 |
-| 处理核心 | 按处理类型 | 组装核心只能进组装矩阵，以此类推 |
-| 监控器 | 否 | 只提供等级，不提供族 |
-| 变压器 / 有源变压器 | 否 | 任意族可用 |
+| Matrix frame | Yes | Decides the family; all frames must match |
+| Matrix glass | No | Only expresses plain/cleanroom look |
+| Pattern provider core | No | Works in any family |
+| Speed core | No | Works in any family |
+| Processing core | By process type | An assembly core only fits an assembly matrix |
+| Monitor | No | Provides the level, not the family |
+| Transformer / active transformer | No | Works in any family |
 
-各族的处理类型：
+Process types per family:
 
-| 族 | 处理类型 |
+| Family | Process types |
 | --- | --- |
-| 组装 | `assembly` |
-| 电路组装 | `circuit_assembly` |
-| 材料 | `cutting`、`pulverizing`、`forming` |
-| 流体材料 | `solidifying`、`extracting` |
+| Assembly | `assembly` |
+| Circuit Assembly | `circuit_assembly` |
+| Material | `cutting`, `pulverizing`, `forming` |
+| Fluid Material | `solidifying`, `extracting` |
 
-## 玻璃与超净间
+## Glass and cleanroom
 
 <Row>
   <ItemImage id="matrix_glass" scale="1.5" />
@@ -76,31 +77,36 @@ item_ids:
   <ItemImage id="matrix_cleanroom" scale="1.5" />
 </Row>
 
-- 玻璃**只能**出现在普通表面，不能放顶点或棱；
-- 玻璃不参与族与等级判定，它只是更便宜的填充 + 透明外观；
-- 超净间（`matrix_cleanroom`）必须放在**内部**，整座矩阵最多 1 个；
-- 超净间是否「可用」取决于外壳上的过滤器：**只用一种过滤器**才可用，两种混用或完全没有过滤器都不可用。
+- Glass may **only** sit on flat faces, never on corners or edges;
+- Glass is not part of family or level checks — it is cheaper filler with a transparent look;
+- The cleanroom (`matrix_cleanroom`) goes **inside**, and a matrix may contain at most one;
+- Whether the cleanroom is **usable** depends on the shell filters: **only one filter kind** makes it
+  usable; mixing both kinds or having none does not.
 
-## 过滤器
+## Filters
 
 <Row>
   <ItemImage id="matrix_filter_casing" scale="1.5" />
   <ItemImage id="matrix_sterile_filter_casing" scale="1.5" />
 </Row>
 
-过滤器机械方块放在**普通表面**，参与超净间可用性判定：
+Filter casings go on **flat faces** and take part in the cleanroom usability check:
 
-| 组合 | 结果 |
+| Combination | Result |
 | --- | --- |
-| 只有普通过滤器 | 可用（清洁型） |
-| 只有无菌过滤器 | 可用（无菌型） |
-| 两种混用 | 不可用 |
-| 没有过滤器 | 不可用 |
+| Only normal filters | Usable (clean type) |
+| Only sterile filters | Usable (sterile type) |
+| Both kinds mixed | Not usable |
+| No filters at all | Not usable |
 
-配方要求的超净间类型与矩阵实际类型不符时，样板会显示 `超净间类型不匹配`。
+If a recipe wants a different cleanroom type than the matrix provides, the pattern shows
+`cleanroom type mismatch`.
 
-## 成型之后
+## After formation
 
-- 结构从「未成型」变为「成型」时会播放音效；过压的能源仓/核心会在这里爆炸（见 [等级与电压](levels-and-power.md)）；
-- 结构失效（拆方块、换监控器）后，监控器数据**保留 600 tick（30 秒）**，期间重新拼好可以继续用；
-- 保留期结束后才真正清空，清空前把库存里的样板**掉落到监控器位置**。
+- The change from "not formed" to "formed" plays a sound; over-voltage hatches/cores explode at this
+  point (see [Levels and Voltage](levels-and-power.md));
+- After the structure breaks (block removed, monitor swapped) the monitor keeps its data for **600 ticks
+  (30 seconds)**; rebuild it within that window and you can keep using it;
+- Only after the retention period is the data actually cleared — and before clearing, stored patterns are
+  **dropped at the monitor's position**.
