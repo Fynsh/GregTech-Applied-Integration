@@ -12,6 +12,8 @@
 
 **当前版本 `1.2.0-beta`** · [发布说明](RELEASE_NOTES.md) · [游戏内指南](src/main/resources/assets/gtai/ae2guide/index.md)
 
+[English](README.en.md) | **中文**
+
 > **Beta 提示**：核心链路已完成实机验证，但整体尚未做完整长期生存回归；请勿直接用于重要存档。
 
 ## 目录
