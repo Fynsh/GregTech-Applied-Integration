@@ -1,11 +1,20 @@
 package com.Fynsh.gtai.block;
 
+import java.util.List;
+
+import org.jetbrains.annotations.Nullable;
+
 import appeng.block.AEBaseBlock;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
@@ -81,6 +90,29 @@ public class MatrixBlock extends AEBaseBlock {
             }
         }
         return InteractionResult.PASS;
+    }
+
+    /**
+     * 框架与玻璃的建造提示：成型需要什么电源、能源仓能放在哪里。
+     *
+     * <p>只有框架与玻璃会被玩家拿来搭外壳，其余方块（核心、变压器、过滤器）都放在内部，
+     * 对它们显示建造提示没有意义，因此这里按结构角色过滤——129 个方块共用同一实现，
+     * 新增外壳方块时不需要再补一遍。</p>
+     *
+     * <p>AE2 的 {@code AEBaseBlockItem} 会把物品 tooltip 转发到本方法，所以注册的
+     * 方块物品不需要额外处理。</p>
+     */
+    @Override
+    public void appendHoverText(ItemStack stack, @Nullable BlockGetter level, List<Component> tooltip,
+            TooltipFlag flag) {
+        MatrixBlockRole role = kind().role();
+        if (role == MatrixBlockRole.FRAME || role == MatrixBlockRole.GLASS) {
+            tooltip.add(Component.translatable("block.gtai.matrix.tooltip.hatch_tier")
+                    .withStyle(ChatFormatting.GRAY));
+            tooltip.add(Component.translatable("block.gtai.matrix.tooltip.hatch_position")
+                    .withStyle(ChatFormatting.GRAY));
+        }
+        super.appendHoverText(stack, level, tooltip, flag);
     }
 
     @Override

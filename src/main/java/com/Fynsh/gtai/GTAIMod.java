@@ -9,6 +9,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 import org.slf4j.Logger;
 
 import com.Fynsh.gtai.block.MatrixBlocks;
@@ -65,6 +66,13 @@ public class GTAIMod {
 
         // 客户端 JEI 编码联动 -> 服务端原子编码 的网络通道
         GtaiNetwork.register();
+
+        // GuideME 指南（assets/gtai/ae2guide/**）：只在物理客户端登记。
+        // 指南定义最终引用了 GuideME 的 GUI 类型，专用服务器既不需要也不应加载它；
+        // 这里用 dist 判断做运行时短路，保证客户端类不会被服务端解析。
+        if (FMLEnvironment.dist.isClient()) {
+            com.Fynsh.gtai.client.GtaiGuide.register();
+        }
 
         // 只有 @Mod 主类会收到 mod 事件总线，注册逻辑统一放在这里，便于后续拆分
         modEventBus.addListener(this::commonSetup);

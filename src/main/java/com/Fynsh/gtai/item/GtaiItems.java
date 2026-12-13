@@ -9,9 +9,10 @@ import net.minecraftforge.registries.RegistryObject;
 import com.Fynsh.gtai.GTAIMod;
 
 /**
- * 本模组的非方块物品：应用集成组件与扩展升级。
+ * 本模组的非方块物品：应用集成组件、扩展升级与应用集成指南。
  *
- * <p>两者都是纯合成材料，没有额外行为；它们统一放在 {@code gtai:blocks} 创造标签页最前面。</p>
+ * <p>前两者是纯合成材料，没有额外行为；指南物品只负责打开 GuideME 指南。三者统一放在
+ * {@code gtai:blocks} 创造标签页最前面。</p>
  */
 public final class GtaiItems {
 
@@ -25,6 +26,10 @@ public final class GtaiItems {
     /** 扩展升级：把一个基础核心升级为扩展核心。 */
     public static final RegistryObject<Item> EXTENSION_UPGRADE = ITEMS.register("extension_upgrade",
             () -> new Item(new Item.Properties()));
+
+    /** 应用集成指南：右击打开 GuideME 指南（内容见 {@code assets/gtai/ae2guide}）。 */
+    public static final RegistryObject<Item> GUIDE = ITEMS.register("guide",
+            () -> new GtaiGuideItem(new Item.Properties()));
 
     private GtaiItems() {
     }

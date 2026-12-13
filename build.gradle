@@ -90,6 +90,14 @@ minecraft {
         client {
             // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
             property 'forge.enabledGameTestNamespaces', mod_id
+            // Optional GuideME live preview: uncomment to compile the guide straight from the
+            // source folder (edits are picked up without rebuilding). Note: GuideME's startup
+            // validator (`guideme.validateAtStartup`) only validates development sources, and
+            // reloading data packs at that point upsets GTCEu's ore registry, so add
+            // `guideme.showOnStartup` as well when you use it.
+            // property 'guideme.gtai.guide.sources', file('src/main/resources/assets/gtai/ae2guide').absolutePath
+            // property 'guideme.validateAtStartup', 'gtai:guide'
+            // property 'guideme.showOnStartup', 'gtai:guide'
         }
 
         server {
@@ -198,6 +206,9 @@ dependencies {
 
     // AE2 declares GuideME as a *mandatory* dependency and does not jar-in-jar it, so without
     // this line runClient/runServer would abort with "Missing or unsupported mandatory dependency".
+    // compileOnly: the in-game guide (assets/gtai/ae2guide/**) is registered through GuideME's
+    // GuideBuilder, so the library is needed at compile time. It is never shaded into our jar.
+    compileOnly fg.deobf("maven.modrinth:guideme:${guideme_version}")
     runtimeOnly fg.deobf("maven.modrinth:guideme:${guideme_version}")
 
     // --- GregTech CEu / GregTech Modern ---------------------------------------

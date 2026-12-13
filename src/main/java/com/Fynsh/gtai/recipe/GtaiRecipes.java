@@ -305,6 +305,11 @@ public final class GtaiRecipes {
                 .inputItems(gt("sterilizing_filter_casing"), 1)
                 .outputItems(item("matrix_sterile_filter_casing"), 1)
                 .EUt(30).duration(200).save(p);
+
+        // 指南书：普通工作台一本 + 一个组件，保证生存模式不依赖创造标签页也能拿到
+        crafting("guide", item("guide"),
+                Ingredient.of(net.minecraft.world.item.Items.BOOK),
+                Ingredient.of(item("integration_component")), p);
     }
 
     // ------------------------------------------------------------------

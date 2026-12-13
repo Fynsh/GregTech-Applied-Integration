@@ -160,7 +160,7 @@ public final class MatrixBlocks {
         return new MatrixBlockSpec(id, MatrixBlockKind.parse(id));
     }
 
-    /** 创造模式标签页，收纳两个非方块物品与全部矩阵方块。 */
+    /** 创造模式标签页，收纳三个非方块物品与全部矩阵方块。 */
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("blocks",
             () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup.gtai.blocks"))
@@ -169,6 +169,7 @@ public final class MatrixBlocks {
                         // 物品置顶
                         output.accept(com.Fynsh.gtai.item.GtaiItems.INTEGRATION_COMPONENT.get());
                         output.accept(com.Fynsh.gtai.item.GtaiItems.EXTENSION_UPGRADE.get());
+                        output.accept(com.Fynsh.gtai.item.GtaiItems.GUIDE.get());
                         BLOCKS_BY_ID.values().forEach(block -> output.accept(block.get()));
                     })
                     .build());
