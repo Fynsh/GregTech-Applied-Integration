@@ -59,7 +59,7 @@ If you just want your first matrix running, read [Getting Started](getting-start
 refuses to form, read [Structure Rules](structure.md) first and [Troubleshooting](troubleshooting.md) second.
 
 <div class="notification is-warning">
-  This is version 1.2.0-beta: the core loop is verified in game, but long-term survival, extreme AE2
+  This is version 1.2.1-beta: the core loop is verified in game, but long-term survival, extreme AE2
   networks and full power-loss regressions are not. Client and server must run the same version
-  (network protocol v13).
+  (network protocol v14).
 </div>

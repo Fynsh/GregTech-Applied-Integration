@@ -23,6 +23,7 @@ import net.minecraft.world.level.block.Block;
 
 import com.Fynsh.gtai.multiblock.MatrixStructureInfo;
 import com.Fynsh.gtai.pattern.MatrixPatternEligibility;
+import com.Fynsh.gtai.pattern.MatrixPatternIssue;
 import com.Fynsh.gtai.pattern.MatrixPatternStatus;
 
 /**
@@ -54,8 +55,8 @@ final class MatrixPatternStore {
     /** 绝对槽位 -> 样板；容量缩小时已存样板不丢弃，只是不可见/不可操作。 */
     private final Map<Integer, ItemStack> stacks = new TreeMap<>();
 
-    /** 绝对槽位 -> 可执行性判定结果。 */
-    private final Map<Integer, MatrixPatternStatus> statuses = new TreeMap<>();
+    /** 绝对槽位 -> 可执行性判定结果（含界面提示所需的细节）。 */
+    private final Map<Integer, MatrixPatternIssue> issues = new TreeMap<>();
 
     /** 只需要重新判定的槽位；{@link #rebuildAll} 为真时忽略。 */
     private final Set<Integer> dirtySlots = new HashSet<>();
@@ -170,19 +171,19 @@ final class MatrixPatternStore {
         rebuildAll = false;
 
         if (fullRebuild) {
-            statuses.clear();
+            issues.clear();
             dirtySlots.clear();
             for (Map.Entry<Integer, ItemStack> entry : stacks.entrySet()) {
-                statuses.put(entry.getKey(), evaluate(level, formed, info, entry.getKey(), entry.getValue(),
+                issues.put(entry.getKey(), evaluate(level, formed, info, entry.getKey(), entry.getValue(),
                         totalCapacity, availableCapacity));
             }
         } else {
             for (Integer slot : dirtySlots) {
                 ItemStack stack = stacks.get(slot);
                 if (stack == null || stack.isEmpty()) {
-                    statuses.remove(slot);
+                    issues.remove(slot);
                 } else {
-                    statuses.put(slot, evaluate(level, formed, info, slot, stack, totalCapacity, availableCapacity));
+                    issues.put(slot, evaluate(level, formed, info, slot, stack, totalCapacity, availableCapacity));
                 }
             }
             dirtySlots.clear();
@@ -197,27 +198,27 @@ final class MatrixPatternStore {
      * <p>过载只覆盖本来可执行的样板：结构性原因（缺核心、配方失效等）更具体、
      * 对玩家更有指导意义，优先展示。</p>
      */
-    private static MatrixPatternStatus evaluate(ServerLevel level, boolean formed, @Nullable MatrixStructureInfo info,
+    private static MatrixPatternIssue evaluate(ServerLevel level, boolean formed, @Nullable MatrixStructureInfo info,
             int slot, ItemStack stack, int totalCapacity, int availableCapacity) {
         if (!formed || info == null) {
-            return MatrixPatternStatus.STRUCTURE_UNAVAILABLE;
+            return MatrixPatternIssue.of(MatrixPatternStatus.STRUCTURE_UNAVAILABLE);
         }
-        MatrixPatternStatus status;
+        MatrixPatternIssue issue;
         try {
-            status = MatrixPatternEligibility.check(level, info, stack);
+            issue = MatrixPatternEligibility.diagnose(level, info, stack);
         } catch (RuntimeException e) {
             // 单条样板/配方的异常不应打断整个监控器的 serverTick
             LOGGER.error("Failed to evaluate matrix pattern {}", stack, e);
-            return MatrixPatternStatus.RECIPE_MISMATCH;
+            return MatrixPatternIssue.of(MatrixPatternStatus.RECIPE_MISMATCH);
         }
-        if (status != MatrixPatternStatus.OK) {
-            return status;
+        if (issue.status() != MatrixPatternStatus.OK) {
+            return issue;
         }
         // 容量缩小后落在总容量之外的槽位本来就不对外暴露，也不需要标红提示
         if (slot >= totalCapacity) {
-            return status;
+            return issue;
         }
-        return slot < availableCapacity ? status : MatrixPatternStatus.OVERLOADED;
+        return slot < availableCapacity ? issue : MatrixPatternIssue.of(MatrixPatternStatus.OVERLOADED);
     }
 
     /** 当前可以对 AE 暴露的样板槽位，按绝对槽位升序。 */
@@ -227,18 +228,19 @@ final class MatrixPatternStore {
             if (slot == null || slot < 0 || slot >= totalCapacity) {
                 continue;
             }
-            if (statuses.getOrDefault(slot, MatrixPatternStatus.STRUCTURE_UNAVAILABLE).executable()) {
+            if (issues.getOrDefault(slot, MatrixPatternIssue.of(MatrixPatternStatus.STRUCTURE_UNAVAILABLE))
+                    .status().executable()) {
                 slots.add(slot);
             }
         }
         return slots;
     }
 
-    /** 库存中当前不可执行的样板槽位 -> 原因；GUI 用它绘制浅红色滤镜。 */
-    Map<Integer, MatrixPatternStatus> blocked() {
-        Map<Integer, MatrixPatternStatus> blocked = new TreeMap<>();
-        for (Map.Entry<Integer, MatrixPatternStatus> entry : statuses.entrySet()) {
-            if (!entry.getValue().executable()) {
+    /** 库存中当前不可执行的样板槽位 -> 原因；GUI 用它绘制浅红色滤镜并显示详情。 */
+    Map<Integer, MatrixPatternIssue> blocked() {
+        Map<Integer, MatrixPatternIssue> blocked = new TreeMap<>();
+        for (Map.Entry<Integer, MatrixPatternIssue> entry : issues.entrySet()) {
+            if (!entry.getValue().status().executable()) {
                 blocked.put(entry.getKey(), entry.getValue());
             }
         }

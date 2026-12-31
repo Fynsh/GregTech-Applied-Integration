@@ -28,7 +28,10 @@ public enum MatrixPatternStatus {
     /** 配方类型不受该矩阵族支持，或无法映射到矩阵处理类型。 */
     PROCESS_UNSUPPORTED("process", false),
 
-    /** 矩阵内没有该处理类型的处理核心（或核心电压高于矩阵等级被过滤）。 */
+    /**
+     * 矩阵内没有能运行该样板的处理核心：没有该处理类型的核心、核心电压高于矩阵等级被过滤，
+     * 或现有核心的电压都低于配方 EU 等级。
+     */
     PROCESSING_CORE_MISSING("core", false),
 
     /** 配方要求超净间，但矩阵没有可用超净间。 */

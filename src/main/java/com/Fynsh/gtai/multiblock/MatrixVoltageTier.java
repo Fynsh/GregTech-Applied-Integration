@@ -63,6 +63,30 @@ public final class MatrixVoltageTier {
         return voltage == null ? -1 : voltage.ordinal() + LV;
     }
 
+    /**
+     * 等级编号对应的语言键片段（与 {@code gui.gtai.matrix.voltage.<id>} 对应）。
+     * 未知或负数返回 {@code "unknown"}，供界面安全显示。
+     */
+    public static String id(int tier) {
+        return switch (tier) {
+            case 0 -> "ulv";
+            case LV -> "lv";
+            case MV -> "mv";
+            case HV -> "hv";
+            case EV -> "ev";
+            case IV -> "iv";
+            case LUV -> "luv";
+            case ZPM -> "zpm";
+            case UV -> "uv";
+            case UHV -> "uhv";
+            case UEV -> "uev";
+            case UIV -> "uiv";
+            case UXV -> "uxv";
+            case MAX -> "max";
+            default -> "unknown";
+        };
+    }
+
     @Nullable
     public static MatrixVoltage voltage(int tier) {
         if (tier < LV || tier > LUV) {

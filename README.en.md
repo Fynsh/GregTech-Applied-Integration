@@ -9,10 +9,10 @@
 ![Forge](https://img.shields.io/badge/Forge-47.4.10-6b7c93?style=flat-square)
 ![GTCEu](https://img.shields.io/badge/GTCEu-7.5.3-6b7c93?style=flat-square)
 ![AE2](https://img.shields.io/badge/AE2-15.4.11-6b7c93?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.2.0--beta-orange?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.2.1--beta-orange?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT%20%2B%20exceptions-blue?style=flat-square)
 
-**Current version `1.2.0-beta`** · [Release notes](RELEASE_NOTES.md) · [In-game guide](src/main/resources/assets/gtai/ae2guide/index.md)
+**Current version `1.2.1-beta`** · [Release notes](RELEASE_NOTES.md) · [In-game guide](src/main/resources/assets/gtai/ae2guide/index.md)
 
 [中文](README.md) | **English**
 
@@ -23,7 +23,7 @@
 
 - [What it is](#what-it-is)
 - [Features](#features)
-- [1.2.0 highlights](#120-highlights)
+- [1.2.1 highlights](#121-highlights)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Quick start](#quick-start)
@@ -60,10 +60,23 @@ and there is exactly one power inlet — the **GT energy input hatch** on the sh
 - **Complete executor**: processing-core parallelism, voltage-first core selection, GT standard overclocking, speed cores, power-loss policy, offline output buffer.
 - **Outputs come from the recipe**: the primary output is stable, chance byproducts roll with GT's own chance logic — patterns no longer decide outputs.
 - **Chance byproducts are orderable**: reuse AE's "cycle primary/secondary output" button to compute a guaranteed batch and rewrite the pattern.
-- **Monitor GUI**: 9×4 scrollable pattern page; extended monitors add an info page (cores / transformers / cleanroom / channels / runtime).
+- **Monitor GUI**: 9×4 scrollable pattern page; extended monitors add an info page (cores / transformers / cleanroom / channels / runtime); blocked patterns explain what is missing in a "requires …, currently …" tooltip.
 - **In-game guide**: a 12-page GuideME guide covering everything from building to troubleshooting.
 
-## 1.2.0 highlights
+## 1.2.1 highlights
+
+**Stricter pattern eligibility checks, with a concrete hint for the missing core / voltage tier.**
+
+- **Core capability check**: when a pattern is placed in the GUI, the matrix verifies not only the processing type but also that a processing core can actually run the recipe — the core's voltage tier must be at least the recipe's EU tier, matching the executor's core selection;
+- **Concrete tooltip**: blocked patterns still get the red overlay, and the tooltip explains what is missing in the form "requires …, currently …", for example:
+  - `Requires a EV Assembly processing core; highest available is HV Assembly`
+  - `Requires a EV Assembly processing core; currently no matching core`
+  - `Requires matrix tier EV; currently HV`
+- **Network protocol v14**: the info snapshot now carries the detailed reason and required tier; client and server must both update to 1.2.1-beta. Existing encoded patterns do not need re-encoding.
+
+Details: [RELEASE_NOTES.md](RELEASE_NOTES.md).
+
+### 1.2.0 (already released)
 
 **A bilingual in-game guide, plus build tooltips on the shell blocks.**
 
@@ -71,8 +84,6 @@ and there is exactly one power inlet — the **GT energy input hatch** on the sh
 - **Bilingual**: English pages live in `assets/gtai/ae2guide/` (default language `en_us`), Chinese in `_zh_cn/`; GuideME picks by client language and falls back to English;
 - **Pages are the docs**: plain Markdown + frontmatter, no code changes needed to edit text;
 - **Build tooltips**: matrix frames and glass state that a matrix needs one energy hatch of a suitable tier (HV or higher, not above the matrix level) and that the hatch can never occupy one of the 8 corners.
-
-Details: [In-game guide](#in-game-guide) and [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 ### 1.1.0 (already released)
 
@@ -100,7 +111,7 @@ twice. Network protocol **v13**; old patterns are marked `PATTERN_OUTDATED`. See
 2. Drop GTCEu, AE2, GuideME, JEI and this mod into `mods/`;
 3. Launch the game.
 
-Client and server must run the **same version** of the jar (protocol v13).
+Client and server must run the **same version** of the jar (protocol v14).
 
 ## Quick start
 
@@ -186,7 +197,7 @@ channels = base + perPatternProviderCore × pattern provider equivalents
 
 - Right-click a frame or glass to open the GUI; two tabs on the left: "Info" and "Patterns";
 - The info tab is **extended monitors only**: AE status, channels, cores and transformers, cleanroom, runtime;
-- The pattern tab is 9×4 slots with a scrollbar, restricted to the matrix family; patterns that cannot run get a red overlay with a reason;
+- The pattern tab is 9×4 slots with a scrollbar, restricted to the matrix family; patterns that cannot run get a red overlay and a tooltip stating the required processing core/voltage and the current tier ("requires …, currently …");
 - The monitor stores structure details, pattern inventory and runtime state in NBT; breaking it drops the stored patterns.
 
 ## Patterns and chance byproducts
@@ -250,7 +261,7 @@ gradlew.bat build      # Windows
 gradlew.bat runClient
 ```
 
-Artifact: `build/libs/gtai-1.2.0-beta.jar`
+Artifact: `build/libs/gtai-1.2.1-beta.jar`
 
 Debug commands (require OP):
 
@@ -264,7 +275,7 @@ Debug commands (require OP):
 - This is a beta: the core loop is verified, but long-term survival, extreme AE2 networks and full power-loss/offline regressions are not;
 - Switching depends on the terminal's current processing-output slot, so encode the first pattern first;
 - AE2 only orders the pattern's primary output; the multiplied byproducts in a switched pattern are a contract/display value, and execution still rolls GT's real chances;
-- Client and server must match (protocol v13);
+- Client and server must match (protocol v14);
 - Without JEI you cannot encode patterns; everything else still works;
 - It relies on internal behaviour of GTCEu 7.5.x and AE2 15.x (overclock constants, cleanroom conditions, the JEI encoding entry point), so major upstream updates may break it.
 

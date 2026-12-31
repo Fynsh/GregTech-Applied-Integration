@@ -21,6 +21,7 @@ import com.Fynsh.gtai.blockentity.MatrixMonitorBlockEntity;
 import com.Fynsh.gtai.multiblock.MatrixInfoView;
 import com.Fynsh.gtai.network.GtaiNetwork;
 import com.Fynsh.gtai.network.MatrixInfoPacket;
+import com.Fynsh.gtai.pattern.MatrixPatternIssue;
 import com.Fynsh.gtai.pattern.MatrixPatternRules;
 import com.Fynsh.gtai.pattern.MatrixPatternStatus;
 
@@ -196,9 +197,16 @@ public class MatrixMenu extends AbstractContainerMenu {
      * 避免界面与 AE 侧看到的状态不一致。返回 {@code null} 表示可执行或该槽没有样板。</p>
      */
     @Nullable
-    public MatrixPatternStatus blockedPatternStatus(int patternIndex) {
+    public MatrixPatternIssue blockedPattern(int patternIndex) {
         MatrixInfoView view = infoView;
         return view == null ? null : view.blockedPatterns().get(patternIndex);
+    }
+
+    /** 指定绝对槽位的不可执行状态；没有问题时返回 {@code null}。 */
+    @Nullable
+    public MatrixPatternStatus blockedPatternStatus(int patternIndex) {
+        MatrixPatternIssue issue = blockedPattern(patternIndex);
+        return issue == null ? null : issue.status();
     }
 
     public ItemStack getPatternStack(int patternIndex) {

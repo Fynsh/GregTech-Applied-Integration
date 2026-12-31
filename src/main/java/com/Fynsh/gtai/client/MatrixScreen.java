@@ -8,6 +8,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
@@ -19,6 +20,8 @@ import com.Fynsh.gtai.block.MatrixFamily;
 import com.Fynsh.gtai.menu.MatrixMenu;
 import com.Fynsh.gtai.menu.MatrixPatternSlot;
 import com.Fynsh.gtai.multiblock.MatrixInfoView;
+import com.Fynsh.gtai.multiblock.MatrixVoltageTier;
+import com.Fynsh.gtai.pattern.MatrixPatternIssue;
 import com.Fynsh.gtai.pattern.MatrixPatternStatus;
 
 /**
@@ -232,7 +235,7 @@ public class MatrixScreen extends AbstractContainerScreen<MatrixMenu> {
             if (!slot.isActive() || slot.getItem().isEmpty()) {
                 continue;
             }
-            if (menu.blockedPatternStatus(slot.getPatternIndex()) == null) {
+            if (menu.blockedPattern(slot.getPatternIndex()) == null) {
                 continue;
             }
             guiGraphics.fill(leftPos + slot.x, topPos + slot.y,
@@ -251,14 +254,47 @@ public class MatrixScreen extends AbstractContainerScreen<MatrixMenu> {
         if (infoPage || !(hoveredSlot instanceof MatrixPatternSlot slot) || !slot.isActive()) {
             return tooltip;
         }
-        MatrixPatternStatus status = menu.blockedPatternStatus(slot.getPatternIndex());
-        if (status != null) {
+        MatrixPatternIssue issue = menu.blockedPattern(slot.getPatternIndex());
+        if (issue != null) {
             tooltip.add(Component.translatable("gui.gtai.matrix.pattern.blocked")
                     .withStyle(ChatFormatting.RED));
-            tooltip.add(Component.translatable("gui.gtai.matrix.pattern.blocked." + status.id())
-                    .withStyle(ChatFormatting.GRAY));
+            tooltip.addAll(describeBlockedPattern(issue));
         }
         return tooltip;
+    }
+
+    /**
+     * 把服务端给出的原因细节翻译成提示行。
+     *
+     * <p>缺少可运行核心/矩阵电压不足时显示「需要…，目前…」的具体内容；其它状态沿用
+     * 原本的通用提示。</p>
+     */
+    private static List<Component> describeBlockedPattern(MatrixPatternIssue issue) {
+        MatrixPatternStatus status = issue.status();
+        if (status == MatrixPatternStatus.PROCESSING_CORE_MISSING
+                && issue.requiredProcess() != null && issue.requiredTier() >= 0) {
+            Component process = Component.translatable(
+                    "gui.gtai.matrix.process." + issue.requiredProcess().id());
+            Component required = voltageName(issue.requiredTier());
+            MutableComponent line = issue.currentTier() >= 0
+                    ? Component.translatable("gui.gtai.matrix.pattern.blocked.core.detail",
+                            required, process, voltageName(issue.currentTier()), process)
+                    : Component.translatable("gui.gtai.matrix.pattern.blocked.core.missing",
+                            required, process);
+            return List.of(line.withStyle(ChatFormatting.GRAY));
+        }
+        if (status == MatrixPatternStatus.VOLTAGE_TOO_LOW
+                && issue.requiredTier() >= 0 && issue.currentTier() >= 0) {
+            return List.of(Component.translatable("gui.gtai.matrix.pattern.blocked.voltage.detail",
+                    voltageName(issue.requiredTier()), voltageName(issue.currentTier()))
+                    .withStyle(ChatFormatting.GRAY));
+        }
+        return List.of(Component.translatable("gui.gtai.matrix.pattern.blocked." + status.id())
+                .withStyle(ChatFormatting.GRAY));
+    }
+
+    private static Component voltageName(int tier) {
+        return Component.translatable("gui.gtai.matrix.voltage." + MatrixVoltageTier.id(tier));
     }
 
     @Override

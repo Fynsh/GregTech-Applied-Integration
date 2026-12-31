@@ -32,8 +32,11 @@ public final class GtaiNetwork {
      *
      * <p>v13：改为 AE 自带“切换主副产物”按钮触发覆写；删除切换图标与对应网络包，
      * 编码包只上传输入。</p>
+     *
+     * <p>v14：信息页快照的不可执行样板从“只传状态”扩展为携带所需处理类型/电压等级与
+     * 当前等级，用于显示“需要…，目前…”的提示。</p>
      */
-    private static final String PROTOCOL_VERSION = "13";
+    private static final String PROTOCOL_VERSION = "14";
 
     private static final SimpleChannel CHANNEL = NetworkRegistry.ChannelBuilder
             .named(GTAIMod.id("main"))

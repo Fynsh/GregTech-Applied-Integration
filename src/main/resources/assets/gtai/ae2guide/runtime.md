@@ -55,7 +55,7 @@ Running a low-tier recipe on a high-tier core follows GT standard overclocking:
 | EU/t | recipe EU/t × 4 to the power of the overclock levels |
 | Duration | recipe duration × 0.5 to the power of the overclock levels |
 
-A core below the recipe tier **cannot** run it (the pattern shows "voltage too low"). Core selection goes
+A core below the recipe tier **cannot** run it (the pattern is marked unavailable: no processing core can run it). Core selection goes
 **from the highest voltage down to the first core with parallel budget**, so high-tier cores are claimed first.
 
 ## Speed cores

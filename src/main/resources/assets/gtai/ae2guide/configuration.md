@@ -67,6 +67,6 @@ Need OP (permission level 2):
 
 ## Network and compatibility
 
-- Network protocol **v13**: client and server must run the same version;
+- Network protocol **v14**: client and server must run the same version;
 - Version ranges: GTCEu `[7.5.3, 7.6)`, AE2 `[15.4.11, 16)`;
 - JEI is optional: without it you only lose one-click pattern encoding, everything else works.

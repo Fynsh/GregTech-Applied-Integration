@@ -14,6 +14,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import com.Fynsh.gtai.block.MatrixFamily;
 import com.Fynsh.gtai.block.MatrixProcess;
 import com.Fynsh.gtai.block.MatrixVoltage;
+import com.Fynsh.gtai.pattern.MatrixPatternIssue;
 import com.Fynsh.gtai.pattern.MatrixPatternStatus;
 
 /**
@@ -51,8 +52,8 @@ public record MatrixInfoView(
         boolean cleanroomUsable,
         MatrixStructureInfo.FilterType filterType,
         int filterCount,
-        /** 无法执行的样板槽位 -> 原因；只包含库存中确实存在且当前不可执行的样板。 */
-        Map<Integer, MatrixPatternStatus> blockedPatterns,
+        /** 无法执行的样板槽位 -> 原因与细节；只包含库存中确实存在且当前不可执行的样板。 */
+        Map<Integer, MatrixPatternIssue> blockedPatterns,
         /** 运行状态快照；执行器未启用时为 {@link MatrixRuntimeView#EMPTY}。 */
         MatrixRuntimeView runtime) {
 
@@ -76,11 +77,11 @@ public record MatrixInfoView(
         transformers = List.copyOf(Objects.requireNonNull(transformers, "transformers"));
         filterType = Objects.requireNonNull(filterType, "filterType");
         filterCount = Math.max(0, filterCount);
-        TreeMap<Integer, MatrixPatternStatus> blockedCopy = new TreeMap<>();
+        TreeMap<Integer, MatrixPatternIssue> blockedCopy = new TreeMap<>();
         if (blockedPatterns != null) {
-            blockedPatterns.forEach((slot, status) -> {
-                if (slot != null && slot >= 0 && status != null && !status.executable()) {
-                    blockedCopy.put(slot, status);
+            blockedPatterns.forEach((slot, issue) -> {
+                if (slot != null && slot >= 0 && issue != null && !issue.status().executable()) {
+                    blockedCopy.put(slot, issue);
                 }
             });
         }
@@ -171,9 +172,16 @@ public record MatrixInfoView(
         buf.writeVarInt(filterCount);
 
         buf.writeVarInt(blockedPatterns.size());
-        for (Map.Entry<Integer, MatrixPatternStatus> entry : blockedPatterns.entrySet()) {
+        for (Map.Entry<Integer, MatrixPatternIssue> entry : blockedPatterns.entrySet()) {
+            MatrixPatternIssue issue = entry.getValue();
             buf.writeVarInt(entry.getKey());
-            buf.writeVarInt(entry.getValue().ordinal());
+            buf.writeVarInt(issue.status().ordinal());
+            buf.writeBoolean(issue.requiredProcess() != null);
+            if (issue.requiredProcess() != null) {
+                buf.writeVarInt(issue.requiredProcess().ordinal());
+            }
+            buf.writeVarInt(issue.requiredTier());
+            buf.writeVarInt(issue.currentTier());
         }
 
         runtime.write(buf);
@@ -248,13 +256,24 @@ public record MatrixInfoView(
         int filterCount = Math.max(0, buf.readVarInt());
 
         int blockedSize = Math.min(Math.max(0, buf.readVarInt()), MAX_BLOCKED_PATTERNS);
-        Map<Integer, MatrixPatternStatus> blockedPatterns = new TreeMap<>();
+        Map<Integer, MatrixPatternIssue> blockedPatterns = new TreeMap<>();
         MatrixPatternStatus[] statuses = MatrixPatternStatus.values();
         for (int i = 0; i < blockedSize; i++) {
             int slot = buf.readVarInt();
             int statusOrdinal = buf.readVarInt();
+            boolean hasProcess = buf.readBoolean();
+            MatrixProcess requiredProcess = null;
+            if (hasProcess) {
+                int processOrdinal = buf.readVarInt();
+                if (processOrdinal >= 0 && processOrdinal < processes.length) {
+                    requiredProcess = processes[processOrdinal];
+                }
+            }
+            int requiredTier = buf.readVarInt();
+            int currentTier = buf.readVarInt();
             if (slot >= 0 && statusOrdinal >= 0 && statusOrdinal < statuses.length) {
-                blockedPatterns.put(slot, statuses[statusOrdinal]);
+                blockedPatterns.put(slot, new MatrixPatternIssue(statuses[statusOrdinal], requiredProcess,
+                        requiredTier, currentTier));
             }
         }
 

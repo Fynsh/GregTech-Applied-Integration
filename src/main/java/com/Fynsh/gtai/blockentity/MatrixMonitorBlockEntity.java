@@ -44,6 +44,7 @@ import com.Fynsh.gtai.multiblock.MatrixMultiblocks;
 import com.Fynsh.gtai.multiblock.MatrixInfoView;
 import com.Fynsh.gtai.multiblock.MatrixStructureInfo;
 import com.Fynsh.gtai.multiblock.MatrixStructureMatch;
+import com.Fynsh.gtai.pattern.MatrixPatternIssue;
 import com.Fynsh.gtai.pattern.MatrixPatternRules;
 import com.Fynsh.gtai.pattern.MatrixPatternStatus;
 import com.Fynsh.gtai.runtime.MatrixCraftingProvider;
@@ -830,7 +831,7 @@ public class MatrixMonitorBlockEntity extends AEBaseBlockEntity implements MenuP
         int availableProviders = overloadJudged ? effectivePatternProviderCount() : info.patternProviderCount();
         int availableCapacity = overloadJudged ? availablePatternCapacity() : patternCapacity();
 
-        Map<Integer, MatrixPatternStatus> blockedPatterns = patternStore.blocked();
+        Map<Integer, MatrixPatternIssue> blockedPatterns = patternStore.blocked();
 
         return new MatrixInfoView(
                 info.monitorExtended(),

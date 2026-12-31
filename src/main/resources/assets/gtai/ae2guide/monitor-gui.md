@@ -65,7 +65,7 @@ A slot whose pattern cannot run gets a light red overlay and a tooltip explainin
 | Pattern does not match matrix type | Family mismatch |
 | Recipe missing or invalid | The recipe recorded by the pattern no longer exists on the server |
 | Matrix does not support this process | The recipe type has no matching processing-core type |
-| Missing matching processing core | No core of that process, or its voltage was filtered out |
+| Missing a processing core that can run this pattern | No core of that process, its voltage was filtered out, or every matching core is below the recipe tier |
 | Needs a usable cleanroom | The recipe requires a cleanroom and the matrix has none/one that is unusable |
 | Cleanroom type mismatch | Filter type differs from what the recipe wants |
 | Matrix voltage too low | Recipe EU tier is above the matrix level |

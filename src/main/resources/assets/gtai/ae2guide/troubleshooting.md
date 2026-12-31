@@ -84,5 +84,5 @@ position — remember to pick them up.
 
 ## Version mismatch
 
-Client and server must run the same version (protocol v13). Mixing them simply refuses the connection — that
+Client and server must run the same version (protocol v14). Mixing them simply refuses the connection — that
 is not a bug.
